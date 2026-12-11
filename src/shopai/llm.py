@@ -9,8 +9,8 @@ from functools import lru_cache
 
 from crewai import LLM
 
-DEFAULT_BASE_URL = "http://localhost:3001/v1"
-DEFAULT_MODEL = "auto"
+DEFAULT_BASE_URL = "http://localhost:11434/v1"  # local Ollama
+DEFAULT_MODEL = "Qwen3:latest"
 
 
 def _gateway_model(model: str) -> str:
@@ -39,7 +39,7 @@ def llm_for(model: str) -> LLM:
         provider="openai",
         model=_gateway_model(model),
         base_url=os.environ.get("LLM_BASE_URL", DEFAULT_BASE_URL),
-        api_key=os.environ.get("LLM_API_KEY", ""),
+        api_key=os.environ.get("LLM_API_KEY", "ollama"),
     )
 
 
