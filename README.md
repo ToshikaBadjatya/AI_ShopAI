@@ -257,7 +257,8 @@ within a defined time window (1 hour).
 - Optimize cost by using specialized models
 - Improve reliability through deterministic workflows
 - Increase scalability through modular agents
-<img width="926" height="761" alt="Screenshot 2026-09-06 at 2 20 49 AM" src="https://github.com/user-attachments/assets/96361b8f-2614-4364-9688-03d94cd529d4" />
+
+![ShopAI multi-agent system architecture](docs/images/system-architecture.webp)
 
 
 ---
@@ -283,7 +284,7 @@ A deterministic **Validator** guardrail runs first (workflow, not an agent) — 
 - Does the user know their own style? If not, run the style-building workflow first.
 - For regular/daily outfit planning: is the wardrobe populated? If yes, style from wardrobe data; if no, run the wardrobe-building flow.
 
-Color legend used in the system diagrams: **Blue** = workflows, **Yellow** = master/controller agents, **Pink** = sub-agents, **Light Pink** = tools, **Green** = RAG/grounding.
+Color legend used in the system diagrams: **Blue** = workflows, **Yellow** = master/controller agents, **Pink** = sub-agents, **Light Pink** = tools, **Green** = RAG/grounding, **Purple** = memory, **Grey** = user input.
 
 ---
 
