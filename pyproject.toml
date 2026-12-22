@@ -1,0 +1,36 @@
+[project]
+name = "shopai"
+version = "0.1.0"
+description = "ShopAI using crewAI"
+authors = [{ name = "Your Name", email = "you@example.com" }]
+requires-python = ">=3.10,<3.14"
+dependencies = [
+    "arize-otel>=0.13.0",
+    "crewai[google-genai,tools]==1.14.5a2",
+    "fastapi>=0.136.3",
+    "mem0ai>=2.0.5",
+    "openinference-instrumentation-crewai>=1.1.10",
+    "supabase>=2.31.0",
+    "uvicorn>=0.49.0",
+]
+
+[project.scripts]
+shopai = "shopai.main:run"
+run_crew = "shopai.main:run"
+train = "shopai.main:train"
+replay = "shopai.main:replay"
+test = "shopai.main:test"
+run_with_trigger = "shopai.main:run_with_trigger"
+run_api = "shopai.main:run_api"
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.crewai]
+type = "crew"
+
+[dependency-groups]
+dev = [
+    "pytest>=9.1.1",
+]

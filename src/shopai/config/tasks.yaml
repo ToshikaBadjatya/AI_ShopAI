@@ -1,0 +1,109 @@
+planning_task:
+  description: >
+    Create a comprehensive shopping plan for: {shopping_request}
+    Consider the user's gender, body type, and any stated preferences.
+  expected_output: >
+   Return a list of json for outfit suggestions based on the shopping request.
+  agent: planning_agent
+
+recommendation_task:
+  description: >
+    Based on the shopping plan, use the outfit_product_scraper tool for each
+    outfit piece to fetch 5 bestseller product links from Amazon, Flipkart,
+    Myntra, and Meesho. Research and recommend specific products for
+    {shopping_request}. Compare options by price, quality, and fit with user
+    preferences. Stay within the budget of {budget}.
+  expected_output: >
+    A ranked list of product recommendations with marketplace links, rationale,
+    pros and cons, and estimated prices
+  agent: recommendation_agent
+
+marketplace_task:
+  description: >
+    TODO: define marketplace task description for {shopping_request}
+    (placeholder — pairs with the stub marketplace_agent).
+  expected_output: >
+    TODO: define expected output.
+  agent: marketplace_agent
+
+visualize_task:
+  description: >
+    Transform the shopping plan and product recommendations into a polished
+    visual report for {shopping_request}. Use markdown tables, clear sections,
+    and an easy-to-scan layout that highlights the best options.
+
+    Additionally, call the outfit_visualizer tool ONCE with:
+      - product_url: the FIRST product URL found in the recommendation agent output
+      - outfit_description: a concise plain-text summary of the full outfit
+      - gender: {gender}
+      - height: {height}
+      - body_type: {body_type}
+
+    The tool will generate a 1024x1024 model image dressed in the outfit and
+    return the saved file path. Embed the image in the markdown report directly
+    after the outfit summary section using standard markdown image syntax:
+    ![Outfit Visualization](<path returned by tool>)
+  expected_output: >
+    A beautifully formatted markdown shopping guide with comparison tables,
+    a prioritized shortlist, a final summary, and an embedded outfit
+    visualization image. Formatted as markdown without '```'
+  agent: visualize_agent
+
+master_recommendation_task:
+  description: >
+    Deliver reviewed outfit recommendations for {shopping_request}.
+    The user is {gender}, height {height}, body type {body_type}, style
+    preference {style}, shopping in {location} with a budget of {budget}.
+    Direct the specialists: have the recommendation specialist curate options,
+    have the reviewer judge them against fit, occasion and budget, and send work
+    back for another pass when the reviewer's objections are material.
+
+    You are working on run {run_id}. Your ledger tools already write to this
+    run - they take no run id, so plan and update steps without naming one.
+
+    This request scored {clarity_tier} on clarity. Present: {clarity_present}.
+    Missing: {clarity_missing}.
+
+    Explicit request: {explicit_request}. Help me choose: {wants_choice}.
+    When the user explicitly asked to see recommendations, the score has already
+    been raised to high - do not ask them anything first. Where a dimension is
+    missing, plan around it with sensible variety rather than stopping.
+
+    Only requests that are ready to plan reach you - anything unclear was
+    answered with a question before this crew started. Record in the task
+    ledger that you took the plan workflow: delegate curation to the
+    recommendation specialist, then critique to the reviewer, then imagery to
+    the visualizer. When the user asked you to help them choose, finish with
+    your single recommended pick among the outfits and one sentence on why it
+    suits them best - put it in a "top_pick" field next to "recommendations".
+
+    Never record a missing dimension as if the user had stated it. Plan
+    around it with variety and say so in the ledger.
+  expected_output: >
+    A JSON object with a "recommendations" array (each entry has outfit_name
+    and a products array of {product_name, product_price, product_url}),
+    plus a "top_pick" string when the user asked for help choosing.
+
+review_recommendation_task:
+  description: >
+    Review the curated recommendations for {shopping_request} against the user's
+    body type ({body_type}), height ({height}), style ({style}), the occasion,
+    and the budget of {budget}. Name what is wrong and what should replace it.
+    Approve outright when the recommendations already hold up.
+  expected_output: >
+    A verdict of approved or needs_changes, followed by the specific objections
+    and the substitution suggested for each.
+
+clarification_task:
+  description: >
+    The shopper's latest message: "{shopping_request}".
+    Read get_conversation_history, then, for each of event, outfit_type,
+    colors, silhouette and accessories, say whether the shopper stated it,
+    quoting their exact words as evidence, or whether it is missing. Finish
+    with one question about the heaviest missing category - set
+    question_category to the category it asks about - or leave the question
+    empty when nothing essential is missing.
+  expected_output: >
+    A ClarificationAssessment: one finding per category (status stated or
+    missing, with value and exact evidence), one question, and an optional
+    suggestion.

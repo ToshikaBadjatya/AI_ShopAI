@@ -1,0 +1,31 @@
+# Secrets and local config
+.env
+.env.*
+!.env.example
+local.properties
+*.jks
+*.keystore
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+
+# Android / Gradle
+.gradle/
+.kotlin/
+build/
+*.apk
+*.aab
+*.hprof
+
+# Supabase CLI state
+supabase/.temp/
+
+# Generated output
+src/shopai/output/
+
+# OS / logs
+.DS_Store
+*.log
