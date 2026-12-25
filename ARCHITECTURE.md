@@ -77,6 +77,17 @@ sequenceDiagram
     end
 ```
 
+Inside the background run, [`RecommendationFlow`](src/shopai/flow.py) routes the request:
+
+```mermaid
+flowchart LR
+    API[FastAPI: validate] --> Intake[intake]
+    Intake --> Assess[assess_clarity]
+    Assess --> Route{route}
+    Route -->|unclear| Ask[ask_question]
+    Route -->|clear| Master[run_master: master crew]
+```
+
 - The result is an outfit plan, a plain message (including a clarifying question) or an error.
 - Sending the same `runId` continues a conversation, so a vague request gets clearer over several turns.
 - `POST /outfit/plan/{runId}/stop` cancels a run.

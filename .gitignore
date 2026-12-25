@@ -41,6 +41,7 @@ captures/
 supabase/.temp/
 
 # Generated output
+.run/
 src/shopai/output/
 
 # OS / logs

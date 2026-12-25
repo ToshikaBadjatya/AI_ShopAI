@@ -1,0 +1,75 @@
+"""The request pipeline as a CrewAI Flow: clarification routing, then the master."""
+
+from types import SimpleNamespace
+from unittest.mock import MagicMock, patch
+
+import pytest
+
+from shopai.crew import Shopai
+from shopai.flow import RecommendationFlow
+from shopai.runs import RunCancelled
+
+PLAN = '{"recommendations": [{"outfit_name": "Look 1", "products": []}]}'
+VERDICT = "approved - the looks fit the brief"
+
+
+def _shopai(tier, kickoff="{}"):
+    """A Shopai whose clarifier and master crew never call a model."""
+    crew = MagicMock()
+    crew.kickoff.return_value = kickoff
+    shopai = Shopai()
+    shopai.run_clarification = MagicMock(return_value={
+        "tier": tier, "question": "What's the occasion?", "present": [], "missing": [],
+        "explicit_request": False, "wants_choice": False,
+    })
+    shopai.recommendation_crew = MagicMock(return_value=crew)
+    return shopai, crew
+
+
+def _flow(shopai, **kwargs):
+    return RecommendationFlow(shopai, **kwargs)
+
+
+@pytest.mark.parametrize("tier", ["low", "medium"])
+def test_an_unclear_request_asks_and_never_reaches_the_master(tier):
+    shopai, crew = _shopai(tier)
+    result = _flow(shopai).kickoff(inputs={"run_id": "run-1", "prompt": "help"})
+    crew.kickoff.assert_not_called()
+    assert result["summary"] == "What's the occasion?"
+    assert result["recommendations"] == []
+
+
+def test_a_clear_request_reaches_the_master():
+    shopai, crew = _shopai("high", kickoff=PLAN)
+    result = _flow(shopai).kickoff(inputs={"run_id": "run-1", "prompt": "a dress"})
+    crew.kickoff.assert_called_once()
+    assert result["recommendations"][0]["outfit_name"] == "Look 1"
+    assert result["run_id"] == "run-1"
+
+
+def test_a_stop_inside_a_step_escapes_the_flow():
+    """The Stop button depends on this."""
+    shopai, _ = _shopai("high")
+    shopai.run_clarification.side_effect = RunCancelled()
+    with pytest.raises(RunCancelled):
+        _flow(shopai).kickoff(inputs={"run_id": "run-1", "prompt": "a dress"})
+
+
+def test_the_access_token_is_not_part_of_the_flow_state():
+    """State is what reaches flow events and traces."""
+    shopai, _ = _shopai("low")
+    flow = _flow(shopai, access_token="secret-token")
+    with patch("shopai.crew.memory") as mem:
+        mem.conversation.user_text.return_value = "help"
+        flow.kickoff(inputs={"run_id": "run-1", "prompt": "help"})
+    assert "secret-token" not in flow.state.model_dump_json()
+
+
+def test_the_plan_is_the_masters_output_not_the_reviewers_verdict():
+    """A crew returns its last task's output; the plan is the first task's."""
+    result = MagicMock()
+    result.__str__.return_value = VERDICT
+    result.tasks_output = [SimpleNamespace(raw=PLAN), SimpleNamespace(raw=VERDICT)]
+    shopai, _ = _shopai("high", kickoff=result)
+    out = _flow(shopai).kickoff(inputs={"run_id": "run-1", "prompt": "a dress"})
+    assert out["recommendations"][0]["outfit_name"] == "Look 1"

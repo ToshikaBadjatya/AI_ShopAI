@@ -20,6 +20,7 @@ from shopai.prompts import (
 )
 from shopai import progress
 from shopai.clarification import ClarificationAssessment, fallback_result, verify_assessment
+from shopai.flow import RecommendationFlow
 from shopai.runs import RunCancelled
 from shopai.tools.clarification_tools import clarification_context_tools
 from shopai.tools.outfit_scraper_tool import OutfitScraperTool
@@ -313,71 +314,55 @@ class Shopai():
         on_progress: Callable[[str], None] | None = None,
         should_stop: Callable[[], bool] | None = None,
     ) -> dict:
-        """Hand a request to the Recommendation Master crew.
+        """Run one turn of a request through the RecommendationFlow.
 
-        The request is scored for clarity first, and the tier goes into the
-        crew's inputs - the master routes on it: high runs the plan workflow,
-        medium and low go to the clarification agent.
-
-        Scoring reads the run's accumulated user turns rather than this one
-        message, which is how a vague request climbs low -> medium -> high as
-        the user answers.
+        See shopai.flow for the steps: a clear request goes to the
+        Recommendation Master crew, anything else gets one question back.
 
         `on_progress` hears a line each time the run moves on, and
         `should_stop` is asked between phases and after every agent step - a
-        True ends the run by raising RunCancelled. Both are optional; a plain
-        call behaves exactly as before.
+        True ends the run by raising RunCancelled. Both are optional.
 
         Returns:
             {"recommendations": [...], "summary": "...", "raw": "...",
              "run_id": "...", "clarity": {...}}
         """
-        run_id = run_id or str(uuid.uuid4())
-        profile = profile or {}
-        styles = profile.get("styles") or []
         on_progress = on_progress or _no_progress
         should_stop = should_stop or _never_stop
-        hook = step_hook(on_progress, should_stop)
-
-        def check_stop() -> None:
-            if should_stop():
-                raise RunCancelled()
-
-        # Written before the read below, not after: scoring must see this
-        # message, not just the run's earlier turns.
-        self._append_turn(run_id, "user", prompt, access_token)
-
-        scored_text = prompt
-        if access_token:
-            try:
-                scored_text = memory.conversation.user_text(
-                    run_id, access_token=access_token
-                ) or prompt
-            except Exception:
-                # A Supabase token is short-lived and the app does not refresh
-                # it yet, so an expired one here is routine. Falling back to
-                # scoring this message alone loses the run's earlier turns,
-                # not the run itself - better than failing the whole request
-                # over a transcript read.
-                pass
-
-        check_stop()
-        on_progress(progress.CLARIFYING)
-        clarity = self.run_clarification(
-            prompt, scored_text, run_id, access_token, step_callback=hook
+        flow = RecommendationFlow(
+            self,
+            access_token=access_token,
+            on_progress=on_progress,
+            should_stop=should_stop,
+            hook=step_hook(on_progress, should_stop),
         )
-        if clarity["tier"] != "high":
-            question = clarity["question"]
-            self._append_turn(run_id, "agent", question, access_token)
-            return {
-                "recommendations": [],
-                "summary": question,
-                "raw": question,
-                "run_id": run_id,
-                "clarity": clarity,
-            }
+        return flow.kickoff(inputs={
+            "run_id": run_id or str(uuid.uuid4()),
+            "prompt": prompt,
+            "profile": profile or {},
+        })
 
-        inputs = {
+    def _run_text(self, run_id: str, prompt: str, access_token: str) -> str:
+        """Every user turn of the run, which is what clarity is scored on -
+        how a vague request climbs low -> medium -> high as the user answers."""
+        if not access_token:
+            return prompt
+        try:
+            return memory.conversation.user_text(
+                run_id, access_token=access_token
+            ) or prompt
+        except Exception:
+            # A Supabase token is short-lived and the app does not refresh it
+            # yet, so an expired one here is routine. Scoring this message
+            # alone beats failing the request over a transcript read.
+            return prompt
+
+    def _crew_inputs(
+        self, prompt: str, profile: dict, run_id: str, user_text: str, clarity: dict
+    ) -> dict:
+        """What the master crew's task templates are filled in with."""
+        styles = profile.get("styles") or []
+        return {
             "shopping_request": prompt,
             "location": "India",
             "budget": "5000 INR",
@@ -389,9 +374,8 @@ class Shopai():
             # bound to this id and take no run_id argument, so this is for the
             # agent's own reference - it cannot be used to write elsewhere.
             "run_id": run_id,
-            # What the clarification agent's tool checks - the run's
-            # accumulated turns, not just this message.
-            "conversation_text": scored_text,
+            # The run's accumulated turns, not just this message.
+            "conversation_text": user_text,
             "clarity_tier": clarity["tier"],
             "clarity_present": ", ".join(clarity["present"]) or "none",
             "clarity_missing": ", ".join(clarity["missing"]) or "none",
@@ -402,27 +386,6 @@ class Shopai():
                 "yes - they asked you to help them choose" if clarity["wants_choice"] else "no"
             ),
         }
-
-        check_stop()
-        on_progress(progress.PLANNING)
-        crew = self.recommendation_crew(
-            run_id,
-            step_callback=hook,
-            # The master's task is the first to finish; the reviewer's is next.
-            task_callback=lambda _: on_progress(progress.REVIEWING),
-        )
-        raw = str(crew.kickoff(inputs=inputs))
-        check_stop()
-        on_progress(progress.FINISHING)
-        parsed = self._parse_recommendation_crew_output(raw)
-
-        # Only carries text when there is text to carry: a real plan's summary
-        # is always blank (see _parse_recommendation_crew_output), so nothing
-        # gets written for it - there was never a client-facing message to
-        # record in that case either.
-        self._append_turn(run_id, "agent", parsed.get("summary", ""), access_token)
-
-        return {**parsed, "run_id": run_id, "clarity": clarity}
 
     def _append_turn(self, run_id: str, sender: str, message: str, access_token: str) -> None:
         """Record one turn in the run's transcript. Best-effort.

@@ -1,0 +1,322 @@
+[
+  {
+    "id": "F01",
+    "feature": "Ask for missing details on an occasion request",
+    "description": "The clarification agent asks one question about the most important missing detail (event, outfit type, colors, silhouette, accessories). On qwen3-16k it took 28 to 72 s per question (see G05).",
+    "evidence": "tests/test_clarification_agent.py and tests/test_clarity.py pass; live check 2026-12-25 returned questions",
+    "status": "verified",
+    "updated_at": "2026-12-25T18:02:01Z"
+  },
+  {
+    "id": "F02",
+    "feature": "Show the top 4 outfit options",
+    "description": "The master crew returns up to 5 outfits. Not yet seen working end to end on the live server, and the saved profile isn't used (G01).",
+    "evidence": "",
+    "status": "partial",
+    "updated_at": "2026-12-25T18:02:01Z"
+  },
+  {
+    "id": "F03",
+    "feature": "Consider weather, past purchases and social trends",
+    "description": "A weather tool exists in src/shopai/tools/weather_tool.py but no agent uses it. Past purchases and social trends are not built.",
+    "evidence": "",
+    "status": "not built",
+    "updated_at": "2026-12-25T18:02:01Z"
+  },
+  {
+    "id": "F04",
+    "feature": "Ask what isn't working in a near miss",
+    "description": "After showing options, ask what to change in a near miss.",
+    "evidence": "",
+    "status": "not built",
+    "updated_at": "2026-12-25T18:02:01Z"
+  },
+  {
+    "id": "F05",
+    "feature": "Preview the outfit on an AI-rendered model",
+    "description": "outfit_visualizer generates an image through Hugging Face, but the API response carries no image, so the app never receives it (G03).",
+    "evidence": "",
+    "status": "partial",
+    "updated_at": "2026-12-25T18:02:01Z"
+  },
+  {
+    "id": "F06",
+    "feature": "Preview on the user's own photo, with consent",
+    "description": "Render the outfit on the user's own photo after they agree.",
+    "evidence": "",
+    "status": "not built",
+    "updated_at": "2026-12-25T18:02:01Z"
+  },
+  {
+    "id": "F07",
+    "feature": "Rate an outfit, suggest changes, share with a friend",
+    "description": "The review agent only reviews internally; nothing is shown to the user.",
+    "evidence": "",
+    "status": "not built",
+    "updated_at": "2026-12-25T18:02:01Z"
+  },
+  {
+    "id": "F08",
+    "feature": "Build a style profile for an unsure beginner",
+    "description": "A guided flow that builds a style profile for someone who doesn't know their style. The guardrail currently rejects such requests (G04).",
+    "evidence": "",
+    "status": "not built",
+    "updated_at": "2026-12-25T18:02:01Z"
+  },
+  {
+    "id": "F09",
+    "feature": "Photograph and record wardrobe items",
+    "description": "The user photographs clothes they own and each item is recorded (V1).",
+    "evidence": "",
+    "status": "not built",
+    "updated_at": "2026-12-25T18:02:01Z"
+  },
+  {
+    "id": "F10",
+    "feature": "Suggest a daily outfit, on request or on a schedule",
+    "description": "Suggest an outfit for today from the user's routine (V1).",
+    "evidence": "",
+    "status": "not built",
+    "updated_at": "2026-12-25T18:02:01Z"
+  },
+  {
+    "id": "F11",
+    "feature": "Offer wardrobe-only and wardrobe-plus-buy options",
+    "description": "Offer outfits from the wardrobe alone, or with items to buy (V1).",
+    "evidence": "",
+    "status": "not built",
+    "updated_at": "2026-12-25T18:02:01Z"
+  },
+  {
+    "id": "F12",
+    "feature": "Find products under a budget and return the top 5 links",
+    "description": "The scraper finds products on Amazon, Flipkart, Myntra and Meesho. The API response drops the product URL (G02), and the budget is fixed at 5000 INR.",
+    "evidence": "",
+    "status": "partial",
+    "updated_at": "2026-12-25T18:02:01Z"
+  },
+  {
+    "id": "F13",
+    "feature": "Flag platforms with high return rates",
+    "description": "Warn about platforms with a history of high returns and confirm before including them (V2).",
+    "evidence": "",
+    "status": "not built",
+    "updated_at": "2026-12-25T18:02:01Z"
+  },
+  {
+    "id": "F14",
+    "feature": "Reference style and social validation",
+    "description": "PRODUCT.md workflow 2: find a person's top looks, and check friends' or social feeds for similar outfits.",
+    "evidence": "",
+    "status": "not built",
+    "updated_at": "2026-12-25T18:02:01Z"
+  },
+  {
+    "id": "P01",
+    "feature": "Android app: chat, profile, mood, sign-in",
+    "description": "Kotlin and Compose screens under src/shopai/mobile/. Not checked in this review.",
+    "evidence": "",
+    "status": "built",
+    "updated_at": "2026-12-25T18:02:01Z"
+  },
+  {
+    "id": "P02",
+    "feature": "API: background runs, status polling, stop, ledger delete",
+    "description": "FastAPI endpoints for starting a plan, polling its status, stopping it and deleting its ledger.",
+    "evidence": "tests/test_api_plan.py and tests/test_runs.py pass, 2026-12-25",
+    "status": "verified",
+    "updated_at": "2026-12-25T18:02:01Z"
+  },
+  {
+    "id": "P03",
+    "feature": "Validator (guardrail)",
+    "description": "Keyword and pattern checks only; ARCHITECTURE.md's intent model is not used. Falsely rejects some valid requests (G04).",
+    "evidence": "",
+    "status": "partial",
+    "updated_at": "2026-12-25T18:02:01Z"
+  },
+  {
+    "id": "P04",
+    "feature": "Request flow: clarity routing, then the master",
+    "description": "RecommendationFlow in src/shopai/flow.py routes a request to one clarifying question or to the master crew. Uncommitted on feat/recommendation-flow; the live check is pending.",
+    "evidence": "tests/test_flow.py, 6 tests pass, 2026-12-25",
+    "status": "built",
+    "updated_at": "2026-12-25T18:02:01Z"
+  },
+  {
+    "id": "P05",
+    "feature": "Recommendation Master",
+    "description": "A hierarchical crew with a task ledger. No wardrobe, style-building or permission steps.",
+    "evidence": "",
+    "status": "partial",
+    "updated_at": "2026-12-25T18:02:01Z"
+  },
+  {
+    "id": "P06",
+    "feature": "Recommendation agent",
+    "description": "Uses the product scraper only; no trend or fashion-rules tool.",
+    "evidence": "",
+    "status": "partial",
+    "updated_at": "2026-12-25T18:02:01Z"
+  },
+  {
+    "id": "P07",
+    "feature": "Review agent",
+    "description": "Runs after the master, but its output is no longer used (G06). No fashion rules.",
+    "evidence": "",
+    "status": "partial",
+    "updated_at": "2026-12-25T18:02:01Z"
+  },
+  {
+    "id": "P08",
+    "feature": "Visualization agent",
+    "description": "Generates an image, which the app never receives (F05).",
+    "evidence": "",
+    "status": "partial",
+    "updated_at": "2026-12-25T18:02:01Z"
+  },
+  {
+    "id": "P09",
+    "feature": "Marketplace agent",
+    "description": "Placeholder in config/agents.yaml; not in the running crew.",
+    "evidence": "",
+    "status": "stub",
+    "updated_at": "2026-12-25T18:02:01Z"
+  },
+  {
+    "id": "P10",
+    "feature": "Wardrobe manager and wardrobe memory",
+    "description": "Maintain the wardrobe and find gaps.",
+    "evidence": "",
+    "status": "not built",
+    "updated_at": "2026-12-25T18:02:01Z"
+  },
+  {
+    "id": "P11",
+    "feature": "Social media tool, fashion tool, fashion rules",
+    "description": "Tools and a fashion-rules knowledge base for the recommendation and review agents.",
+    "evidence": "",
+    "status": "not built",
+    "updated_at": "2026-12-25T18:02:01Z"
+  },
+  {
+    "id": "P12",
+    "feature": "Task ledger",
+    "description": "The master's per-run ledger of steps and statuses, held in process.",
+    "evidence": "tests/test_master_ledger_tools.py passes, 2026-12-25",
+    "status": "verified",
+    "updated_at": "2026-12-25T18:02:01Z"
+  },
+  {
+    "id": "P13",
+    "feature": "Conversation memory (Supabase transcript, Mem0 summary)",
+    "description": "Records each turn in Supabase and a summary in Mem0. Not yet checked with a signed-in user.",
+    "evidence": "tests/test_conversation_sql.py passes in the full suite, 2026-12-25",
+    "status": "built",
+    "updated_at": "2026-12-25T18:02:01Z"
+  },
+  {
+    "id": "P14",
+    "feature": "User memory (profile)",
+    "description": "Stored in Supabase. Only the clarifier reads it; planning doesn't (G01).",
+    "evidence": "",
+    "status": "partial",
+    "updated_at": "2026-12-25T18:02:01Z"
+  },
+  {
+    "id": "P15",
+    "feature": "Tool catalog search",
+    "description": "src/shopai/tools/registry.py exists, but no agent calls tool_search.",
+    "evidence": "",
+    "status": "partial",
+    "updated_at": "2026-12-25T18:02:01Z"
+  },
+  {
+    "id": "P16",
+    "feature": "A different model per agent",
+    "description": "Every agent uses the one MODEL from .env.",
+    "evidence": "",
+    "status": "not built",
+    "updated_at": "2026-12-25T18:02:01Z"
+  },
+  {
+    "id": "P17",
+    "feature": "Arize tracing",
+    "description": "src/shopai/telemetry.py sends traces to the shopai project. Model-call spans are not yet confirmed in Arize.",
+    "evidence": "tests/test_telemetry.py passes; trace export ran without errors, 2026-12-25",
+    "status": "built",
+    "updated_at": "2026-12-25T18:02:01Z"
+  },
+  {
+    "id": "P18",
+    "feature": "init.sh service script",
+    "description": "check, start, stop and status for the API, with a smoke test.",
+    "evidence": "Manual check 2026-12-25: check, start, status and stop all worked, and start refused a port held by another process",
+    "status": "verified",
+    "updated_at": "2026-12-25T18:02:01Z"
+  },
+  {
+    "id": "G01",
+    "feature": "The saved profile isn't passed to planning",
+    "description": "Every plan uses default body details, style and budget, because src/shopai/api/app.py sends an empty profile. Open.",
+    "evidence": "",
+    "status": "not built",
+    "updated_at": "2026-12-25T18:02:01Z"
+  },
+  {
+    "id": "G02",
+    "feature": "Product URLs are dropped from the API response",
+    "description": "_recommendation_to_outfits in src/shopai/api/app.py keeps name, price and platform, not the URL. Open.",
+    "evidence": "",
+    "status": "not built",
+    "updated_at": "2026-12-25T18:02:01Z"
+  },
+  {
+    "id": "G03",
+    "feature": "The generated outfit image never reaches the app",
+    "description": "The API response has no image field. Open.",
+    "evidence": "",
+    "status": "not built",
+    "updated_at": "2026-12-25T18:02:01Z"
+  },
+  {
+    "id": "G04",
+    "feature": "The unsure-beginner request is rejected as out of scope",
+    "description": "\"I have a function next week and no idea what suits me\" is rejected by src/shopai/tools/validation_tools.py. Open.",
+    "evidence": "",
+    "status": "not built",
+    "updated_at": "2026-12-25T18:02:01Z"
+  },
+  {
+    "id": "G05",
+    "feature": "The clarifier is too slow on qwen3-16k",
+    "description": "It took 72 s on the V0 example, past its 60 s limit, so a fallback question was used (clarification_agent in src/shopai/crew.py). Open.",
+    "evidence": "",
+    "status": "not built",
+    "updated_at": "2026-12-25T18:02:01Z"
+  },
+  {
+    "id": "G06",
+    "feature": "The review task still runs but its verdict is unused",
+    "description": "recommendation_crew in src/shopai/crew.py still runs the review after the master, which costs time. Open.",
+    "evidence": "",
+    "status": "not built",
+    "updated_at": "2026-12-25T18:02:01Z"
+  },
+  {
+    "id": "G07",
+    "feature": "Context use assumes a 128,000-token window",
+    "description": "src/shopai/llm.py; the local model has 16,384, so compaction won't trigger in time. Open.",
+    "evidence": "",
+    "status": "not built",
+    "updated_at": "2026-12-25T18:02:01Z"
+  },
+  {
+    "id": "G08",
+    "feature": "Plans were parsed from the reviewer's verdict",
+    "description": "The crew returns its last task's output, which was the review. Fixed in src/shopai/flow.py on feat/recommendation-flow, uncommitted.",
+    "evidence": "tests/test_flow.py::test_the_plan_is_the_masters_output_not_the_reviewers_verdict passes, 2026-12-25",
+    "status": "verified",
+    "updated_at": "2026-12-25T18:02:01Z"
+  }
+]

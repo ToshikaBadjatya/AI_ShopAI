@@ -7,9 +7,18 @@ ShopAI is an AI outfit planning and shopping assistant. It helps a user decide w
 - [PRODUCT.md](PRODUCT.md): problem, personas, use cases and workflows
 - [ARCHITECTURE.md](ARCHITECTURE.md): system design
 - [README.md](README.md): full product write-up
+- [Feature_List.json](Feature_List.json): every feature with its status, evidence and timestamp
+- [Implementation.md](Implementation.md): the work in progress
+- [SESSION_HANDOFF.md](SESSION_HANDOFF.md): where the last session left off
 - CrewAI conventions for this repo:
 
 @AGENTS.md
+
+## Working rules
+
+Follow these in every session. Start with section 1, "First steps in every session".
+
+@Implementation_Rules.md
 
 PRODUCT.md and ARCHITECTURE.md describe the **target design**. Check the code before assuming a component exists.
 
@@ -25,7 +34,8 @@ PRODUCT.md and ARCHITECTURE.md describe the **target design**. Check the code be
 │   ├── memory/                 # User, conversation, task and tool memory
 │   ├── tools/                  # Agent tools and the tool registry
 │   ├── mobile/                 # Android app (Kotlin, Jetpack Compose)
-│   ├── crew.py                 # Agents, crews and the request pipeline
+│   ├── crew.py                 # Agents and crews
+│   ├── flow.py                 # The request pipeline: clarity routing, then the master
 │   ├── clarity.py              # Keyword scoring of how clear a request is
 │   ├── clarification.py        # Verifies the clarification agent's answer
 │   ├── vocabulary.py           # Word lists for validation and scoring
@@ -36,6 +46,7 @@ PRODUCT.md and ARCHITECTURE.md describe the **target design**. Check the code be
 │   ├── telemetry.py            # Arize tracing
 │   └── main.py                 # Command line entry points
 ├── tests/                      # pytest suite
+├── init.sh                     # Checks prerequisites, starts and stops the API
 ├── supabase/migrations/        # Database schema and row level security
 ├── docs/
 │   ├── images/                 # Architecture diagram
@@ -50,7 +61,7 @@ Run from the repository root.
 
 ```bash
 uv sync                # Install dependencies
-uv run run_api         # Start the API on port 8000
+./init.sh start        # Check prerequisites and start the API on port 8000 (also: check, status, stop)
 uv run pytest          # Run tests
 ```
 
