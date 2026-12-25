@@ -94,7 +94,7 @@ def _run(prompt, should_stop=None):
     lines = []
     shopai = Shopai()
     shopai.run_clarification = _keyword_only
-    with patch.object(shopai, "recommendation_crew", return_value=crew) as build, \
+    with patch.object(shopai, "run_controller", side_effect=lambda inputs, run_id, **kw: crew.kickoff(inputs=inputs)) as build, \
          patch("shopai.crew.memory") as mem:
         mem.conversation.user_text.return_value = prompt
         result = shopai.run_master_recommendation(
@@ -114,10 +114,11 @@ def test_a_vague_request_stops_reporting_at_the_question():
     build.assert_not_called()
 
 
-def test_the_crew_gets_the_step_and_task_callbacks():
+def test_the_controller_gets_the_step_hook_and_the_progress_and_stop_callbacks():
     _, _, build = _run(HIGH)
-    assert build.call_args.kwargs["step_callback"] is not None
-    assert build.call_args.kwargs["task_callback"] is not None
+    assert build.call_args.kwargs["hook"] is not None
+    assert build.call_args.kwargs["on_progress"] is not None
+    assert build.call_args.kwargs["should_stop"] is not None
 
 
 def test_a_stop_before_the_crew_never_starts_it():

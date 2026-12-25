@@ -1,75 +1,73 @@
 # Session handoff
-Updated: 2026-12-25
+Updated: 2026-12-26
 
 ## State now
-- Branch `feat/recommendation-flow`, created from `main` at `f1bff72` ("config changes"). Nothing on it is committed yet.
-- Uncommitted: the Flow work, the session files and edits to three existing files (full list under *Files changed*).
-- Tests: `SUPABASE_URL=x SUPABASE_ANON_KEY=x uv run pytest` gives 218 passed.
+- Branch `main`, uncommitted. The branch rule was removed from Implementation_Rules.md this session, and the Flow work from the last session is already on `main`.
+- Uncommitted: the controller work, the session files and edits to existing files (full list under *Files changed*).
+- Tests: `SUPABASE_URL=x SUPABASE_ANON_KEY=x uv run pytest` gives 268 passed, 1 skipped (the Context Builder tests, which wait for that tool).
 
 ## Tasks completed
-- The request pipeline is now a CrewAI Flow: intake → assess clarity → route → ask a question or run the master crew.
-- Plans are read from the master task's output, not the reviewer's verdict (G08).
-- Added `init.sh` to check prerequisites and start, stop and check the API.
-- Added `Implementation_Rules.md` and linked it from CLAUDE.md so every session loads it.
-- Replaced the feature table with `Feature_List.json`: 40 entries, each with a description, evidence, status and timestamp.
-- Recreated `Implementation.md`, which had gone missing from disk.
-- Rewrote this handoff with a fixed template.
-- Settings: `.env` holds Supabase, Mem0, Hugging Face and Arize values, entered by the user and not recorded here. Arize now also traces model calls, through `openinference-instrumentation-openai`, committed in `f1bff72`.
+- The Recommendation Controller: the Flow's clear path now calls `Shopai.run_controller`. The controller agent designs the run with the `task_register` tool, Python validates each step, and `run_scenario` runs the steps (series or parallel), judges each against its criteria, retries up to 2 times, skips dependents of a failed step and falls back to plan, recommend, review, visualize when no usable design exists.
+- A scenario ledger (`memory.scenario`) holding each step's agent, tasks, dependencies, mode, criteria, status, attempts and evidence.
+- ARCHITECTURE.md: flow diagram, a controller section and the scenario memory row.
+- Feature_List.json: P05, P06 and P12 rewritten in place; G09 and G10 added.
+- The Marketplace agent is now a specialist the controller can use (scraper tool, `ALLOWED_AGENTS`, design guidance for buy requests). The Wardrobe manager is renamed the Wardrobe Agent in the docs and not built.
+- Fixed: specialist steps now run with the run's inputs, so `{shopping_request}` in an agent's goal is filled in.
+- Removed the "never commit to `main`" rule from Implementation_Rules.md, at the user's request.
 
 ## Verification steps
 | Check | Result |
 |---|---|
-| `uv run pytest`, full suite | 218 passed |
-| `uv run pytest tests/test_flow.py` | 6 passed |
-| `./init.sh check`, `start`, `status`, `stop` | All worked; `start` passed its smoke test, and `stop` left port 8000 free |
-| `./init.sh start` with another program on port 8000 | Refused, named the process and left it running |
-| One-off check of `Feature_List.json` | Valid: 40 entries, all fields present, statuses valid, no `verified` entry without evidence |
-| Mem0 and Hugging Face keys | Both accepted |
-| Arize export with a test request | No errors logged |
+| Full suite | 268 passed, 1 skipped |
+| `tests/test_task_register.py`, `tests/test_controller.py` | New, all pass |
+| `./init.sh check` at the start | All checks passed, port 8000 free |
+| Feature_List.json | Valid JSON, 42 entries |
 
 **Not checked:**
-- The Flow on the live server: a vague request returning a question, a detailed request reaching the master, and a stop. The earlier attempt was interrupted.
-- Whether model-call spans appear in the `shopai` project in Arize.
-- Supabase with a signed-in user, and image generation (uses credits).
-- The Android app.
+- The controller on the live server: the design task and the judge task have never run against a real model. The local model may fumble the `task_register` calls; the default sequence is the fallback.
+- A detailed request against a narrow one giving different ledgers.
+- A stop during a controller run on the server.
+- Arize traces, Supabase with a signed-in user, the Android app.
 
 ## Files changed
 **New**
-- [src/shopai/flow.py](src/shopai/flow.py): `RecommendationFlow`
-- [tests/test_flow.py](tests/test_flow.py): 6 tests for routing, stop handling, the token staying out of state, and plan parsing
-- [init.sh](init.sh): `check`, `start`, `stop` and `status` for the API
-- [Implementation_Rules.md](Implementation_Rules.md): the rules for every session
-- [Feature_List.json](Feature_List.json): the feature list
-- [Implementation.md](Implementation.md): the work in progress
-- [SESSION_HANDOFF.md](SESSION_HANDOFF.md): this file
+- [src/shopai/scenario.py](src/shopai/scenario.py): allowed agents, retry cap, default sequence, `ensure_scenario`, `execution_layers`, `StepVerdict`
+- [src/shopai/memory/scenario_memory.py](src/shopai/memory/scenario_memory.py): the scenario ledger and its validation
+- [src/shopai/tools/task_register_tool.py](src/shopai/tools/task_register_tool.py): the Task Register tool
+- [src/shopai/controller.py](src/shopai/controller.py): `run_scenario`
+- [tests/test_task_register.py](tests/test_task_register.py), [tests/test_controller.py](tests/test_controller.py), [tests/test_context_builder.py](tests/test_context_builder.py)
 
 **Modified**
-- [src/shopai/crew.py](src/shopai/crew.py): `run_master_recommendation` now runs the flow; added `_run_text` and `_crew_inputs`
-- [ARCHITECTURE.md](ARCHITECTURE.md): flow diagram under "Request flow"
-- [CLAUDE.md](CLAUDE.md): imports the rules, links the new files, lists `flow.py` and `init.sh`, and uses `./init.sh start`
-- [.gitignore](.gitignore): ignores `.run/`
+- [src/shopai/crew.py](src/shopai/crew.py): `run_controller`, `_design_scenario`, `_run_scenario_step`, `_judge_step`, `recommendation_controller_agent`
+- [src/shopai/flow.py](src/shopai/flow.py): `run_master` became `run_controller`
+- [src/shopai/config/agents.yaml](src/shopai/config/agents.yaml), [src/shopai/config/tasks.yaml](src/shopai/config/tasks.yaml): the controller agent and its design and judge tasks
+- [src/shopai/memory/__init__.py](src/shopai/memory/__init__.py): registers `memory.scenario`
+- [tests/test_flow.py](tests/test_flow.py), [tests/test_master_routing.py](tests/test_master_routing.py), [tests/test_master_run_id.py](tests/test_master_run_id.py), [tests/test_master_progress.py](tests/test_master_progress.py): patch `run_controller` instead of `recommendation_crew`
+- [ARCHITECTURE.md](ARCHITECTURE.md), [Feature_List.json](Feature_List.json), [Implementation.md](Implementation.md), [Implementation_Rules.md](Implementation_Rules.md)
 
 ## Decisions made
 **By you**
-- The validator stays in the API; the master crew stays as one Flow step.
-- Session files go in the repo root, with one handoff file rewritten each session.
-- `Feature_List.json` replaces `Feature_List.md`, with no enforcing test.
+- The controller is the Recommendation agent, with two tools, Context Builder and Task Register; it delegates every step to the existing specialists.
+- Fixed agents, free order; approach A (validated and run for real).
+- Leave the Context Builder for now.
+- Rewrite Feature_List.json entries rather than append; preview the tests before implementing; update ARCHITECTURE.md with any architecture change.
 
 **My calls**
-- Saved your Supabase publishable key as `SUPABASE_ANON_KEY`, since the new key replaces the anon key.
-- Set `MODEL=qwen3-16k:latest` in `.env`: it has a 16,384-token context where the other local copies have 4,096.
-- Left the older ShopAI server on port 8001 running, because I didn't start it.
-- `init.sh` refuses a busy port and never kills the process holding it.
+- The controller is a new agent, `recommendation_controller_agent`. `recommendation_agent` stays the product-finding specialist with the scraper, so the specialists are unchanged.
+- The verdict on a step is a structured answer (`StepVerdict`) that Python records in the ledger; the controller is not asked to call a tool after every step.
+- A step with no criteria passes without a model call.
+- A failed step skips its dependents; re-planning is not built.
+- Steps that name the same specialist take turns (a lock), so parallel steps never drive one agent from two threads.
+- Without Context Builder, the design task receives its context as task inputs.
+- The default sequence's visualize step depends on both recommend and review, so it runs last.
 
 ## Open questions
-1. `Implementation.md` was missing from disk between two of my turns, although I had written it. Did you delete it on purpose?
-2. Should the review task be removed from the master crew, since its output is unused? (G06)
-3. Should the guardrail fix for the unsure-beginner request come next? (G04)
-4. Should the saved profile be passed to planning? (G01)
+1. Should the live check run next? It takes several minutes on the local model.
+2. Should G09 (status endpoint shows no controller ledger) be fixed before the Android app reads it?
+3. Should the old `recommendation_crew` and its five ledger tools be removed once the live check passes?
 
 ## Next step
-Run the live checks in [Implementation.md](Implementation.md) with `./init.sh start`. After each one passes, update P04 in `Feature_List.json`. Commit the branch when you ask.
+Run the live checks in [Implementation.md](Implementation.md) with `./init.sh start`: a detailed request and "just show me a casual shirt". Update P05 and P06 in Feature_List.json after each passes.
 
 ## Running processes
-- Nothing started this session is running; `./init.sh status` reports not running.
-- Port 8001 is held by a Python process (pid 30932) from an older ShopAI copy. This session didn't start it.
+Nothing started this session is running. A pytest run I started was stopped. Port 8001 may still be held by an older ShopAI copy that this session did not start.

@@ -145,19 +145,19 @@
   },
   {
     "id": "P05",
-    "feature": "Recommendation Master",
-    "description": "A hierarchical crew with a task ledger. No wardrobe, style-building or permission steps.",
-    "evidence": "",
-    "status": "partial",
-    "updated_at": "2026-12-25T18:02:01Z"
+    "feature": "Recommendation Master, replaced by the scenario runner",
+    "description": "The Flow's clear path now calls Shopai.run_controller: the controller's registered steps run on the specialists in src/shopai/controller.py, series steps one by one and parallel steps together. Each step is judged against its criteria, rerun with the reason up to 2 times, then failed; its dependents are skipped. No usable design falls back to plan, recommend, review, visualize. The old master crew (recommendation_crew) stays in place but is no longer called. Not built: re-planning after a failed step. Not checked on the live server.",
+    "evidence": "tests/test_controller.py (21 tests: layers, order, parallel, retry cap, skip, broken judge, stop, flow routing, fallback) and tests/test_flow.py pass, 2026-12-26",
+    "status": "built",
+    "updated_at": "2026-12-25T20:25:37Z"
   },
   {
     "id": "P06",
-    "feature": "Recommendation agent",
-    "description": "Uses the product scraper only; no trend or fashion-rules tool.",
+    "feature": "Recommendation Controller (design and judge agent)",
+    "description": "recommendation_controller_agent in src/shopai/config/agents.yaml, with the task_register tool, designs the run (controller_design_task) and judges each step (controller_judge_task, a StepVerdict). The recommendation_agent stays as the product-finding specialist with the scraper. Not built: the Context Builder tool; the design task gets its context as task inputs instead. Neither task has run against a real model yet. It can register a Marketplace agent step (P09) for buy requests. The Wardrobe Agent (P10) is in its design but not built.",
     "evidence": "",
     "status": "partial",
-    "updated_at": "2026-12-25T18:02:01Z"
+    "updated_at": "2026-12-25T21:21:55Z"
   },
   {
     "id": "P07",
@@ -178,18 +178,18 @@
   {
     "id": "P09",
     "feature": "Marketplace agent",
-    "description": "Placeholder in config/agents.yaml; not in the running crew.",
-    "evidence": "",
-    "status": "stub",
-    "updated_at": "2026-12-25T18:02:01Z"
+    "description": "Defined in config/agents.yaml and registered in ALLOWED_AGENTS (src/shopai/scenario.py), so the controller can register a step for it. It carries the product scraper tool and is meant to run after the recommendation step when the shopper wants to buy, compare prices or check availability, returning the product JSON with prices and links checked. It has not run against a real model, has no stock check beyond what the scraper returns, and no per-marketplace price history.",
+    "evidence": "tests/test_controller.py: test_the_marketplace_result_wins_when_it_holds_recommendations, test_the_marketplace_agent_has_a_real_role_and_can_search_the_marketplaces, test_a_marketplace_step_is_asked_for_the_json_shape_and_told_to_compare_prices, test_the_design_task_offers_the_marketplace_agent_for_buy_requests pass; tests/test_task_register.py::test_the_marketplace_agent_can_follow_the_recommendation_step passes, 2026-12-26",
+    "status": "partial",
+    "updated_at": "2026-12-25T21:21:55Z"
   },
   {
     "id": "P10",
-    "feature": "Wardrobe manager and wardrobe memory",
-    "description": "Maintain the wardrobe and find gaps.",
+    "feature": "Wardrobe agent and wardrobe memory",
+    "description": "Maintain the wardrobe and find gaps. Renamed from Wardrobe manager. Designed as a specialist the Recommendation Controller can register steps for; nothing is built, and it is not in ALLOWED_AGENTS in src/shopai/scenario.py.",
     "evidence": "",
     "status": "not built",
-    "updated_at": "2026-12-25T18:02:01Z"
+    "updated_at": "2026-12-25T21:16:22Z"
   },
   {
     "id": "P11",
@@ -202,10 +202,10 @@
   {
     "id": "P12",
     "feature": "Task ledger",
-    "description": "The master's per-run ledger of steps and statuses, held in process.",
-    "evidence": "tests/test_master_ledger_tools.py passes, 2026-12-25",
+    "description": "Two ledgers. Task ledger: the old master's five tools over src/shopai/memory/task_memory.py, still in place. Scenario ledger: src/shopai/memory/scenario_memory.py plus the task_register tool, holding each step's agent, tasks, dependencies, mode, criteria, status, attempts and evidence. Python refuses unknown agents, a missing task, duplicate ids, forward dependencies, a bad mode and any step after the visualizer.",
+    "evidence": "tests/test_task_register.py (21 tests) and tests/test_controller.py pass, 2026-12-26; the task ledger by tests/test_master_ledger_tools.py",
     "status": "verified",
-    "updated_at": "2026-12-25T18:02:01Z"
+    "updated_at": "2026-12-25T20:25:37Z"
   },
   {
     "id": "P13",
@@ -318,5 +318,21 @@
     "evidence": "tests/test_flow.py::test_the_plan_is_the_masters_output_not_the_reviewers_verdict passes, 2026-12-25",
     "status": "verified",
     "updated_at": "2026-12-25T18:02:01Z"
+  },
+  {
+    "id": "G09",
+    "feature": "The status endpoint doesn't show the controller's ledger",
+    "description": "GET /outfit/plan/{runId}/status builds its ledger counts from memory.task (src/shopai/api/app.py), but the controller writes to memory.scenario, so a controller run reports no ledger. Open.",
+    "evidence": "",
+    "status": "not built",
+    "updated_at": "2026-12-25T20:25:37Z"
+  },
+  {
+    "id": "G10",
+    "feature": "DELETE /task/{runId} leaves the scenario ledger behind",
+    "description": "The endpoint deletes memory.task only; memory.scenario keeps the run's steps in process until restart. A rerun with the same run id clears it at the start. Open.",
+    "evidence": "",
+    "status": "not built",
+    "updated_at": "2026-12-25T20:25:37Z"
   }
 ]

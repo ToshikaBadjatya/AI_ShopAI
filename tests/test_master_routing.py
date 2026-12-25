@@ -21,7 +21,7 @@ def _run(prompt, user_text=None):
     # test body ever runs.
     shopai = Shopai()
     shopai.run_clarification = _keyword_only
-    with patch.object(shopai, "recommendation_crew", return_value=crew), \
+    with patch.object(shopai, "run_controller", side_effect=lambda inputs, run_id, **kw: crew.kickoff(inputs=inputs)), \
          patch("shopai.crew.memory") as mem:
         mem.conversation.user_text.return_value = user_text if user_text is not None else prompt
         result = shopai.run_master_recommendation(prompt, {}, access_token="tok")
@@ -93,7 +93,7 @@ def test_writes_the_user_turn_to_the_transcript():
     crew.kickoff.return_value = "{}"
     shopai = Shopai()
     shopai.run_clarification = _keyword_only
-    with patch.object(shopai, "recommendation_crew", return_value=crew), \
+    with patch.object(shopai, "run_controller", side_effect=lambda inputs, run_id, **kw: crew.kickoff(inputs=inputs)), \
          patch("shopai.crew.memory") as mem:
         mem.conversation.user_text.return_value = "wedding guest dress"
         shopai.run_master_recommendation(
@@ -111,7 +111,7 @@ def test_the_user_turn_is_written_before_scoring_reads_it():
     shopai = Shopai()
     shopai.run_clarification = _keyword_only
     call_order = []
-    with patch.object(shopai, "recommendation_crew", return_value=crew), \
+    with patch.object(shopai, "run_controller", side_effect=lambda inputs, run_id, **kw: crew.kickoff(inputs=inputs)), \
          patch("shopai.crew.memory") as mem:
         mem.conversation.append.side_effect = lambda *a, **k: call_order.append("append")
         mem.conversation.user_text.side_effect = (
@@ -129,7 +129,7 @@ def test_a_question_is_recorded_as_the_agent_turn_without_running_the_crew():
     crew = MagicMock()
     shopai = Shopai()
     shopai.run_clarification = _keyword_only
-    with patch.object(shopai, "recommendation_crew", return_value=crew), \
+    with patch.object(shopai, "run_controller", side_effect=lambda inputs, run_id, **kw: crew.kickoff(inputs=inputs)), \
          patch("shopai.crew.memory") as mem:
         mem.conversation.user_text.return_value = "help me with my style"
         shopai.run_master_recommendation(
@@ -147,7 +147,7 @@ def test_writes_the_agent_summary_turn_after_the_crew_runs():
     crew.kickoff.return_value = "not json, just prose for the user"
     shopai = Shopai()
     shopai.run_clarification = _keyword_only
-    with patch.object(shopai, "recommendation_crew", return_value=crew), \
+    with patch.object(shopai, "run_controller", side_effect=lambda inputs, run_id, **kw: crew.kickoff(inputs=inputs)), \
          patch("shopai.crew.memory") as mem:
         mem.conversation.user_text.return_value = HIGH
         shopai.run_master_recommendation(HIGH, {}, run_id="run-1", access_token="tok")
@@ -165,7 +165,7 @@ def test_no_agent_turn_written_when_the_crew_returns_a_real_plan():
     crew.kickoff.return_value = '{"recommendations": [{"outfit_name": "Look 1", "products": []}]}'
     shopai = Shopai()
     shopai.run_clarification = _keyword_only
-    with patch.object(shopai, "recommendation_crew", return_value=crew), \
+    with patch.object(shopai, "run_controller", side_effect=lambda inputs, run_id, **kw: crew.kickoff(inputs=inputs)), \
          patch("shopai.crew.memory") as mem:
         mem.conversation.user_text.return_value = (
             "black fitted midi dress for a cocktail party with gold jewellery"
@@ -187,7 +187,7 @@ def test_transcript_writes_are_best_effort():
     crew.kickoff.return_value = "{}"
     shopai = Shopai()
     shopai.run_clarification = _keyword_only
-    with patch.object(shopai, "recommendation_crew", return_value=crew), \
+    with patch.object(shopai, "run_controller", side_effect=lambda inputs, run_id, **kw: crew.kickoff(inputs=inputs)), \
          patch("shopai.crew.memory") as mem:
         mem.conversation.append.side_effect = Exception("JWT expired")
         mem.conversation.user_text.return_value = "help me with my style"
@@ -203,7 +203,7 @@ def test_no_transcript_write_without_an_access_token():
     crew.kickoff.return_value = "{}"
     shopai = Shopai()
     shopai.run_clarification = _keyword_only
-    with patch.object(shopai, "recommendation_crew", return_value=crew), \
+    with patch.object(shopai, "run_controller", side_effect=lambda inputs, run_id, **kw: crew.kickoff(inputs=inputs)), \
          patch("shopai.crew.memory") as mem:
         shopai.run_master_recommendation("help me with my style", {}, run_id="run-1")
 
@@ -219,7 +219,7 @@ def test_a_transcript_read_failure_falls_back_to_this_message_alone():
     crew.kickoff.return_value = "{}"
     shopai = Shopai()
     shopai.run_clarification = _keyword_only
-    with patch.object(shopai, "recommendation_crew", return_value=crew), \
+    with patch.object(shopai, "run_controller", side_effect=lambda inputs, run_id, **kw: crew.kickoff(inputs=inputs)), \
          patch("shopai.crew.memory") as mem:
         mem.conversation.user_text.side_effect = Exception("JWT expired")
         result = shopai.run_master_recommendation(

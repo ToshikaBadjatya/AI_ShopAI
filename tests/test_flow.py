@@ -5,8 +5,10 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
+from shopai.controller import run_scenario
 from shopai.crew import Shopai
 from shopai.flow import RecommendationFlow
+from shopai.memory.scenario_memory import ScenarioMemory
 from shopai.runs import RunCancelled
 
 PLAN = '{"recommendations": [{"outfit_name": "Look 1", "products": []}]}'
@@ -22,7 +24,9 @@ def _shopai(tier, kickoff="{}"):
         "tier": tier, "question": "What's the occasion?", "present": [], "missing": [],
         "explicit_request": False, "wants_choice": False,
     })
-    shopai.recommendation_crew = MagicMock(return_value=crew)
+    shopai.run_controller = MagicMock(
+        side_effect=lambda inputs, run_id, **kw: crew.kickoff(inputs=inputs)
+    )
     return shopai, crew
 
 
@@ -66,10 +70,16 @@ def test_the_access_token_is_not_part_of_the_flow_state():
 
 
 def test_the_plan_is_the_masters_output_not_the_reviewers_verdict():
-    """A crew returns its last task's output; the plan is the first task's."""
-    result = MagicMock()
-    result.__str__.return_value = VERDICT
-    result.tasks_output = [SimpleNamespace(raw=PLAN), SimpleNamespace(raw=VERDICT)]
-    shopai, _ = _shopai("high", kickoff=result)
+    """The last step to finish is the reviewer's; the plan is the step before it."""
+    ledger = ScenarioMemory()
+    ledger.register("run-1", "recommend", "recommendation_agent", ["find products"])
+    ledger.register("run-1", "review", "review_recommendation_agent", ["judge"],
+                    depends_on=["recommend"])
+    outputs = {"recommend": PLAN, "review": VERDICT}
+    raw = run_scenario(
+        "run-1", ledger, lambda step, prior, fb: outputs[step["id"]],
+        lambda step, out: (True, "ok"), lambda _: None, lambda: False,
+    )
+    shopai, _ = _shopai("high", kickoff=raw)
     out = _flow(shopai).kickoff(inputs={"run_id": "run-1", "prompt": "a dress"})
     assert out["recommendations"][0]["outfit_name"] == "Look 1"

@@ -4,31 +4,48 @@ This is the high-level target design. See [PRODUCT.md](PRODUCT.md) for what it s
 
 ## Overview
 
+Solid boxes are built. Dashed boxes are in the target design and not built yet.
+
 ```mermaid
 flowchart LR
     App[Android app] <--> API[FastAPI server]
     API --> Val[Validator]
     Val -->|unclear| Clar[Clarification Agent]
-    Val -->|clear| Master[Recommendation Master]
-    Clar --> Master
+    Val -->|clear| Flow[RecommendationFlow]
+    Clar --> Flow
+    Flow --> Ctl[Recommendation Controller]
 
-    Master --> Ward[Wardrobe Manager]
-    Master --> Rec[Recommendation Agent]
-    Master --> Vis[Visualization Agent]
-    Master --> Market[Marketplace Agent]
-    Rec --> Review[Review Agent]
+    Ctl -->|designs steps| Register[Task Register tool]
+    Register --> ScenMem[(Scenario memory)]
+    Ctl -.->|builds context| Context[Context Builder]
+    Context -.-> ConvMem[(Conversation memory)]
+    Context -.-> UserMem[(User memory)]
 
-    Ward --> WardTools[Wardrobe tools] --> WardMem[(Wardrobe memory)]
-    Rec --> Social[Social media tool]
-    Rec --> Fashion[Fashion tool]
-    Review --> Fashion
-    Fashion --> Rules[(Fashion rules RAG)]
+    ScenMem -->|runs steps in series or parallel| Plan[Planning Agent]
+    ScenMem --> Rec[Recommendation Agent]
+    ScenMem --> Review[Review Agent]
+    ScenMem --> Vis[Visualization Agent]
+    Plan --> Judge{Controller judges each step against its criteria}
+    Rec --> Judge
+    Market --> Judge
+    Review --> Judge
+    Vis --> Judge
+    Judge -->|rejected: retry up to 2 times| ScenMem
+    Judge -->|passed| Result[Final output]
 
-    Master --> Context[Context builder]
-    Master --> Register[Task register]
-    Context --> ConvMem[(Conversation memory)]
-    Context --> UserMem[(User memory)]
-    Register --> TaskMem[(Task memory)]
+    Rec --> Scraper[Product scraper tool]
+    Vis --> ImgTool[Outfit visualizer tool]
+    ScenMem -.->|planned specialist| Ward[Wardrobe Agent]
+    ScenMem -->|when the shopper wants to buy| Market[Marketplace Agent]
+    Market --> Scraper
+    Rec -.-> Social[Social media tool]
+    Rec -.-> Fashion[Fashion tool]
+    Review -.-> Fashion
+    Ward -.-> WardMem[(Wardrobe memory)]
+    Fashion -.-> Rules[(Fashion rules RAG)]
+
+    classDef planned stroke-dasharray: 5 5,color:#666
+    class Context,ConvMem,UserMem,Ward,Social,Fashion,WardMem,Rules planned
 ```
 
 ## Components
@@ -39,16 +56,19 @@ flowchart LR
 | FastAPI server | Validates requests, starts runs, reports progress | n/a |
 | Validator | Rejects out-of-scope requests and scores the rest High, Medium or Low. Runs before any agent | Keyword and semantic search; Gemma 4 31B for intent |
 | Clarification Agent | Asks the single most useful next question for unclear requests | Gemini 2.5 Flash |
-| Recommendation Master | Plans, delegates, keeps the task ledger, decides when to ask a question or request permission | Gemini 2.5 Flash |
-| Wardrobe Manager | Maintains the wardrobe and finds gaps | Gemini 2.5 Flash |
-| Recommendation Agent | Builds outfit recommendations from context and trends | Gemini 2.5 Flash |
+| Recommendation Controller | Designs the run as steps in the scenario ledger (agent, tasks, dependencies, series or parallel, criteria, final output) and judges each step's result. Replaces the Recommendation Master | `MODEL` from `.env` |
+| Planning Agent | Suggests outfit options for the shopper and occasion | `MODEL` from `.env` |
+| Wardrobe Agent | Maintains the wardrobe and finds gaps. A specialist the controller can register steps for. Not built | Gemini 2.5 Flash |
+| Recommendation Agent | Finds real products for each outfit piece with the scraper tool | `MODEL` from `.env` |
 | Review Agent | Checks fit, occasion and budget | GPT-OSS 120B (Groq) |
 | Visualization Agent | Generates an image of the outfit | Nano Banana |
-| Marketplace Agent | Researches price and stock, compares products (V2) | To be decided |
+| Marketplace Agent | Researches live listings for the shortlisted products when the shopper wants to buy: compares price, rating and stock across Amazon, Flipkart, Myntra and Meesho and puts forward the best in-stock listing. A specialist the controller registers a step for after the recommendation step | `MODEL` from `.env` |
 
-A User Shopping Agent is also planned; its role is not yet defined.
+The Model column for the agents the code runs shows what the code uses today: every agent uses the one `MODEL` from `.env`. A User Shopping Agent is also planned; its role is not yet defined.
 
-### Master agent decisions
+The old Recommendation Master crew (`recommendation_crew` in [crew.py](src/shopai/crew.py)) and its five task-ledger tools still exist but the Flow no longer calls them.
+
+### Controller decisions (target design)
 
 1. Is there enough context? If not, ask.
 2. Does the user know their own style? If not, run the style-building workflow.
@@ -85,8 +105,24 @@ flowchart LR
     Intake --> Assess[assess_clarity]
     Assess --> Route{route}
     Route -->|unclear| Ask[ask_question]
-    Route -->|clear| Master[run_master: master crew]
+    Route -->|clear| Ctl[run_controller]
+    Ctl --> Design[design: controller registers steps]
+    Design --> Run[run steps, judge each, retry or skip]
+    Run --> Result[final output]
 ```
+
+### The controller
+
+On a clear request the Recommendation Controller (an agent with the `task_register` tool) designs the run, and Python then runs it:
+
+1. **Design.** The controller registers steps in the run's scenario ledger. Each step names a specialist (`planning_agent`, `recommendation_agent`, `review_recommendation_agent` or `visualize_agent`), its tasks, the steps it depends on, `series` or `parallel`, and the criteria a good answer must meet. It then names the final output. The context it works from is the clarity result, the profile and the request, passed in as task inputs.
+2. **Validate.** Every registration is checked in Python ([scenario_memory.py](src/shopai/memory/scenario_memory.py)): known agents only, dependencies on earlier steps, a task per step, nothing after the visualizer. A refused step comes back with the reason. If no usable design results (nothing registered, or no `recommendation_agent` step), the default sequence plan, recommend, review, visualize runs instead.
+3. **Run.** [controller.py](src/shopai/controller.py) runs the steps layer by layer: series steps one by one, parallel steps together. Each specialist's output is judged by the controller against that step's criteria. A rejected step reruns with the reason, up to 2 times, then fails; steps that depend on a failed step are skipped. A step with no criteria passes without a model call.
+4. **Result.** The latest passed output that holds recommendations is returned in the same shape as before.
+
+The controller's specialists today are the Planning, Recommendation, Marketplace, Review and Visualization agents. The controller adds a Marketplace step after the recommendation step only when the request is to buy, compare prices or check availability; a request for ideas leaves it out. The marketplace step hands back the same product JSON with prices and links checked, so its output becomes the run's result. The Wardrobe Agent is part of the design but not built, so the validator does not accept it yet. Adding it means defining the agent, its tools and tasks, and adding its name to `ALLOWED_AGENTS` in [scenario.py](src/shopai/scenario.py).
+
+The Context Builder tool from the target design is not built yet.
 
 - The result is an outfit plan, a plain message (including a clarifying question) or an error.
 - Sending the same `runId` continues a conversation, so a vague request gets clearer over several turns.
@@ -100,6 +136,7 @@ flowchart LR
 | User | Profile, sizing, preferences, cultural context | Across sessions | Supabase (Postgres with row level security) |
 | Conversation | Transcript and summary of each run | Per run | Supabase and Mem0 |
 | Task | The master's ledger of steps and statuses | Per run | In process |
+| Scenario | The controller's designed steps, criteria, verdicts and final output | Per run | In process |
 | Wardrobe | Items the user owns | Across sessions | To be decided |
 | Tool catalog | Searchable tool descriptions | Shared | Mem0 |
 

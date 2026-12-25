@@ -43,7 +43,6 @@ If the user asks for something different from Implementation.md, confirm whether
 - Follow the style of the surrounding code. No commented-out code.
 
 **Git**
-- Never commit to `main`. Work on a branch named `feat/...`, `fix/...` or `chore/...`.
 - Commit only when the user asks.
 
 **Secrets**

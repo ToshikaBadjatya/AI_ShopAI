@@ -18,7 +18,7 @@ def _kickoff_inputs(run_id=None):
     # Patch the instance, not the class: @CrewBase's metaclass walks class
     # attributes expecting descriptors, and a MagicMock has no __get__.
     shopai = Shopai()
-    with patch.object(shopai, "recommendation_crew", return_value=crew):
+    with patch.object(shopai, "run_controller", side_effect=lambda inputs, run_id, **kw: crew.kickoff(inputs=inputs)):
         result = shopai.run_master_recommendation(
             "black fitted midi dress for a cocktail party with gold jewellery", {}, run_id=run_id
         )

@@ -1,6 +1,8 @@
 import json
 import re
+import threading
 import uuid
+from collections import defaultdict
 from typing import Any, Callable
 
 from crewai import Agent, Crew, Process, Task
@@ -20,11 +22,14 @@ from shopai.prompts import (
 )
 from shopai import progress
 from shopai.clarification import ClarificationAssessment, fallback_result, verify_assessment
+from shopai.controller import run_scenario
 from shopai.flow import RecommendationFlow
 from shopai.runs import RunCancelled
+from shopai.scenario import DEFAULT_FINAL_OUTPUT_SHAPE as DEFAULT_SHAPE, StepVerdict, ensure_scenario
 from shopai.tools.clarification_tools import clarification_context_tools
 from shopai.tools.outfit_scraper_tool import OutfitScraperTool
 from shopai.tools.task_ledger_tools import task_ledger_tools
+from shopai.tools.task_register_tool import task_register_tools
 from shopai.tools.validation_tools import validate_request
 from shopai.tools.outfit_visualization_tool import OutfitVisualizationTool
 
@@ -39,6 +44,33 @@ from shopai.tools.outfit_visualization_tool import OutfitVisualizationTool
 # key" or an exhausted quota. Set this to a model id once the gateway can
 # serve one, and llm_for() will pin it.
 
+
+
+# Two steps can name the same specialist and run in parallel. One Agent object
+# is not safe to drive from two threads, so steps sharing an agent take turns.
+_AGENT_LOCKS: defaultdict[str, threading.Lock] = defaultdict(threading.Lock)
+
+# What each specialist needs said to it beyond the step's own tasks.
+_STEP_NOTES = {
+    "recommendation_agent": (
+        "Use the outfit_product_scraper tool for each outfit piece to fetch bestseller "
+        "product links from Amazon, Flipkart, Myntra and Meesho. Compare by price, quality "
+        "and fit, and stay within the budget."
+    ),
+    "marketplace_agent": (
+        "The shopper wants to buy. For each product in the earlier output, use the "
+        "outfit_product_scraper tool to find the same kind of piece on Amazon, Flipkart, "
+        "Myntra and Meesho. Compare price, rating and stock, stay within the budget, and "
+        "put forward the best in-stock listing for each piece. Report only what the search "
+        "returned, and say so when a price or link could not be confirmed."
+    ),
+    "visualize_agent": (
+        "Call the outfit_visualizer tool once with product_url (the first product URL in "
+        "the earlier output), outfit_description (a short plain-text summary of the outfit), "
+        "gender, height and body_type. Embed the returned image in the markdown with "
+        "standard image syntax."
+    ),
+}
 
 
 def _no_progress(_: str) -> None:
@@ -106,11 +138,11 @@ class Shopai():
 
     @agent
     def marketplace_agent(self) -> Agent:
-        # Stub agent — no tools/prompt templates defined yet.
+        """Researches live listings for the products the shopper wants to buy."""
         return Agent(
             llm=default_llm(),
             config=self.agents_config['marketplace_agent'],  # type: ignore[index]
-            tools=[],
+            tools=[OutfitScraperTool()],
             verbose=True
         )
 
@@ -307,6 +339,150 @@ class Shopai():
             return verify_assessment(assessment, user_text, keyword=keyword)
         except Exception:
             return fallback_result(keyword)
+
+    # ==================================================================
+    # Controller
+    # ==================================================================
+
+    def recommendation_controller_agent(self, tools: list | None = None) -> Agent:
+        """The controller: designs the run and judges each step.
+
+        Not a manager - CrewAI refuses a manager that holds tools, and the
+        controller needs the task register. It delegates by designing, not
+        through CrewAI delegation, so it never delegates mid-task.
+        """
+        return Agent(
+            llm=default_llm(),
+            config=self.agents_config['recommendation_controller_agent'],  # type: ignore[index]
+            tools=tools or [],
+            allow_delegation=False,
+            max_iter=12,
+            verbose=True,
+        )
+
+    def run_controller(
+        self,
+        inputs: dict,
+        run_id: str,
+        hook: Callable[[Any], None] | None = None,
+        on_progress: Callable[[str], None] | None = None,
+        should_stop: Callable[[], bool] | None = None,
+    ) -> str:
+        """Design the run, then run it. Returns the final output text.
+
+        The controller registers its design in the run's scenario ledger. A
+        design that is missing or unusable is replaced by the default sequence,
+        so a model that fumbles the design still produces a plan. A stop is not
+        a fumble: RunCancelled is a BaseException and passes straight through.
+        """
+        ledger = memory.scenario
+        ledger.delete(run_id)
+
+        try:
+            self._design_scenario(inputs, run_id, hook)
+        except Exception:
+            pass
+        ensure_scenario(ledger, run_id)
+
+        return run_scenario(
+            run_id,
+            ledger,
+            run_step=lambda step, prior, feedback: self._run_scenario_step(
+                step, prior, feedback, inputs, hook
+            ),
+            judge=lambda step, output: self._judge_step(step, output, inputs, hook),
+            on_progress=on_progress or _no_progress,
+            should_stop=should_stop or _never_stop,
+        )
+
+    def _design_scenario(
+        self, inputs: dict, run_id: str, hook: Callable[[Any], None] | None
+    ) -> None:
+        """Let the controller write its design into the ledger."""
+        agent = self.recommendation_controller_agent(task_register_tools(run_id))
+        task = Task(
+            config=self.tasks_config['controller_design_task'],  # type: ignore[index]
+            agent=agent,
+        )
+        Crew(
+            agents=[agent], tasks=[task], process=Process.sequential,
+            step_callback=hook, verbose=False,
+        ).kickoff(inputs=inputs)
+
+    def _step_prompt(
+        self, step: dict, prior: dict, feedback: str, inputs: dict
+    ) -> tuple[str, str]:
+        """The description and expected output a specialist is given for a step."""
+        lines = [
+            f"Shopper's request: {inputs['shopping_request']}",
+            f"The shopper is {inputs['gender']}, height {inputs['height']}, body type "
+            f"{inputs['body_type']}, style preference {inputs['style']}. Budget "
+            f"{inputs['budget']}, shopping in {inputs['location']}.",
+            "Your tasks:",
+            *[f"- {t}" for t in step["tasks"]],
+        ]
+        if step["criteria"]:
+            lines += ["Your answer must meet:", *[f"- {c}" for c in step["criteria"]]]
+        if step["agent"] in _STEP_NOTES:
+            lines.append(_STEP_NOTES[step["agent"]])
+        for step_id, output in prior.items():
+            lines += [f"Output of the earlier step '{step_id}':", output]
+        if feedback:
+            lines.append(f"Your last attempt was rejected: {feedback} Fix exactly that.")
+
+        # Both product steps hand back the product JSON, so the later one - the
+        # marketplace's checked listings - becomes the run's result.
+        expected = (
+            DEFAULT_SHAPE if step["agent"] in ("recommendation_agent", "marketplace_agent")
+            else "Your finished work for these tasks, as plain text or markdown."
+        )
+        return "\n".join(lines), expected
+
+    def _run_scenario_step(
+        self, step: dict, prior: dict, feedback: str, inputs: dict,
+        hook: Callable[[Any], None] | None,
+    ) -> str:
+        """Run one registered step on its specialist and return its output."""
+        description, expected = self._step_prompt(step, prior, feedback, inputs)
+        specialist = getattr(self, step["agent"])()
+        task = Task(description=description, expected_output=expected, agent=specialist)
+        crew = Crew(
+            agents=[specialist], tasks=[task], process=Process.sequential,
+            step_callback=hook, verbose=False,
+        )
+        with _AGENT_LOCKS[step["agent"]]:
+            # The inputs fill the {placeholders} in the agent's own goal.
+            result = crew.kickoff(inputs=inputs)
+        return str(getattr(result, "raw", result))
+
+    def _judge_step(
+        self, step: dict, output: str, inputs: dict,
+        hook: Callable[[Any], None] | None,
+    ) -> tuple[bool, str]:
+        """The controller's verdict on one step. A step with no criteria passes
+        without a model call - there is nothing to judge it against."""
+        if not step["criteria"]:
+            return True, "no criteria set"
+
+        agent = self.recommendation_controller_agent()
+        task = Task(
+            config=self.tasks_config['controller_judge_task'],  # type: ignore[index]
+            agent=agent,
+            output_pydantic=StepVerdict,
+        )
+        verdict = Crew(
+            agents=[agent], tasks=[task], process=Process.sequential,
+            step_callback=hook, verbose=False,
+        ).kickoff(inputs={
+            "step_id": step["id"],
+            "step_agent": step["agent"],
+            "step_tasks": "; ".join(step["tasks"]),
+            "step_criteria": "; ".join(step["criteria"]),
+            "step_output": output[:6000],
+        }).pydantic
+        if verdict is None:
+            raise ValueError("the controller returned no verdict")
+        return verdict.passed, verdict.reason
 
     def run_master_recommendation(
         self, prompt: str, profile: dict | None = None, run_id: str | None = None,

@@ -20,10 +20,12 @@ recommendation_task:
 
 marketplace_task:
   description: >
-    TODO: define marketplace task description for {shopping_request}
-    (placeholder — pairs with the stub marketplace_agent).
+    The shopper wants to buy for {shopping_request}. For each shortlisted
+    product, search the marketplaces for the same piece and compare price,
+    rating and availability. Stay within the budget of {budget}.
   expected_output: >
-    TODO: define expected output.
+    The shortlist with each product's price and link checked, and the best
+    in-stock listing put forward for each piece.
   agent: marketplace_agent
 
 visualize_task:
@@ -107,3 +109,52 @@ clarification_task:
     A ClarificationAssessment: one finding per category (status stated or
     missing, with value and exact evidence), one question, and an optional
     suggestion.
+
+controller_design_task:
+  description: >
+    Design the run for the shopper's request: "{shopping_request}".
+
+    What is known: the shopper is {gender}, height {height}, body type
+    {body_type}, style preference {style}, shopping in {location} with a budget
+    of {budget}. Clarity: {clarity_tier}. Present: {clarity_present}. Missing:
+    {clarity_missing}. Explicit request to be shown recommendations:
+    {explicit_request}. Asked for help choosing: {wants_choice}.
+
+    Write the design with the task_register tool, one call per step, using
+    action "register". For each step give: a short step_id, the agent (one of
+    planning_agent, recommendation_agent, marketplace_agent,
+    review_recommendation_agent, visualize_agent), the tasks it must do, depends_on (ids of earlier steps
+    whose output it needs), mode (series, or parallel for steps that share a
+    dependency and can run together) and criteria (what a good answer must
+    satisfy). Include a recommendation_agent step, because it is the one that
+    finds products. When the shopper wants to buy, compare prices or check
+    availability, add a marketplace_agent step after the recommendation step:
+    it researches live listings for the chosen products. Leave it out when the
+    shopper only wants ideas. If a visualize_agent step is used, register it
+    last.
+    Keep the design as small as the request allows. Where a dimension is
+    missing, plan around it with sensible variety instead of stopping.
+
+    Finish with action "final_output": name what the run returns and describe
+    its shape. When the shopper asked for help choosing, the result carries a
+    top_pick next to the recommendations.
+
+    If the tool refuses a step, read the reason and register a corrected one.
+  expected_output: >
+    A one-line summary of the steps registered.
+
+controller_judge_task:
+  description: >
+    Judge one specialist's output.
+
+    Step: {step_id}, run by {step_agent}.
+    What it was asked to do: {step_tasks}
+    Criteria it must meet: {step_criteria}
+
+    Its output:
+    {step_output}
+
+    Decide whether the output meets every criterion. If it does, say what was
+    met. If not, name the criterion it missed and the fix, in one sentence.
+  expected_output: >
+    A StepVerdict: passed (true or false) and a one-sentence reason.

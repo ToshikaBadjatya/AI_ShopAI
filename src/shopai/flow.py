@@ -3,7 +3,8 @@
 FastAPI validates a request, then this decides where it goes:
 
     intake -> assess_clarity -> route -> "unclear": ask one question
-                                      -> "clear":   the master crew
+                                      -> "clear":   the controller designs the
+                                                    run and judges each step
 
 An unclear request ends the run with a question. The next message with the
 same run id runs the flow again, scored against everything said so far.
@@ -98,7 +99,7 @@ class RecommendationFlow(Flow[RecommendationState]):
         }
 
     @listen("clear")
-    def run_master(self) -> dict:
+    def run_controller(self) -> dict:
         inputs = self._shopai._crew_inputs(
             self.state.prompt,
             self.state.profile,
@@ -109,20 +110,16 @@ class RecommendationFlow(Flow[RecommendationState]):
 
         self._check_stop()
         self._on_progress(progress.PLANNING)
-        crew = self._shopai.recommendation_crew(
+        raw = self._shopai.run_controller(
+            inputs,
             self.state.run_id,
-            step_callback=self._hook,
-            # The master's task is the first to finish; the reviewer's is next.
-            task_callback=lambda _: self._on_progress(progress.REVIEWING),
+            hook=self._hook,
+            on_progress=self._on_progress,
+            should_stop=self._should_stop,
         )
-        result = crew.kickoff(inputs=inputs)
         self._check_stop()
         self._on_progress(progress.FINISHING)
 
-        # A crew returns its last task's output, which here is the reviewer's
-        # verdict. The plan is what the master's task, the first one, produced.
-        outputs = getattr(result, "tasks_output", None)
-        raw = str(outputs[0].raw if outputs else result)
         parsed = self._shopai._parse_recommendation_crew_output(raw)
 
         # A real plan's summary is blank, so nothing is recorded for it.
