@@ -6,16 +6,33 @@ local.properties
 *.jks
 *.keystore
 
+# IDE
+.idea/
+*.iml
+.vscode/
+
+# Claude Code local settings
+.claude/settings.local.json
+
 # Python
 __pycache__/
 *.py[cod]
+*.egg-info/
+dist/
 .venv/
 .pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
 
 # Android / Gradle
 .gradle/
 .kotlin/
 build/
+captures/
+.externalNativeBuild/
+.cxx/
 *.apk
 *.aab
 *.hprof
@@ -28,4 +45,5 @@ src/shopai/output/
 
 # OS / logs
 .DS_Store
+Thumbs.db
 *.log
