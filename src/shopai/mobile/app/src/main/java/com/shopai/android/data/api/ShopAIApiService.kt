@@ -19,17 +19,7 @@ interface ShopAIApiService {
     @DELETE("task/{runId}")
     suspend fun clearTask(@Path("runId") runId: String): Response<Unit>
 
-    @POST("outfit/plan/regular")
-    suspend fun planRegularOutfit(@Body request: OutfitPlanRequest): Response<PlanResponse>
-
-    @POST("outfit/plan/occasional")
-    suspend fun planOccasionalOutfit(@Body request: OutfitPlanRequest): Response<PlanResponse>
-
-    /** Where a background run has got to - polled until its state is no longer `running`. */
-    @GET("outfit/plan/{runId}/status")
-    suspend fun planStatus(@Path("runId") runId: String): Response<PlanResponse>
-
-    /** Asks a run to stop. It ends at its next step; the next poll reports it. */
+    /** Asks a run to stop. It ends at its next step; the stream reports it. */
     @POST("outfit/plan/{runId}/stop")
     suspend fun stopPlan(@Path("runId") runId: String): Response<Unit>
 }

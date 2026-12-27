@@ -3,6 +3,8 @@ package com.shopai.android.viewmodel
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.shopai.android.data.api.PlanEvent
+import com.shopai.android.data.api.PlanStreamClient
 import com.shopai.android.data.api.RetrofitClient
 import com.shopai.android.data.api.SupabaseAuth
 import com.shopai.android.data.model.ChatItem
@@ -10,8 +12,13 @@ import com.shopai.android.data.model.ErrorKind
 import com.shopai.android.data.model.OutfitPlanRequest
 import com.shopai.android.data.model.OutfitPlanResponse
 import com.shopai.android.data.model.PlanResponse
+import com.shopai.android.data.model.PlanStep
+import com.shopai.android.data.model.StepState
+import com.shopai.android.data.model.StepStatus
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -52,6 +59,21 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
 
     /** The thinking line that plan's progress is drawn on, so a stop can replace it. */
     private var planThinkingId: String? = null
+
+    private val planStream = PlanStreamClient()
+
+    /** The step checklist drawn under the thinking line while the server's design runs. */
+    private var planBlockId: String? = null
+
+    /** The collector reading the stream. Cancelling it closes the connection and nothing else. */
+    private var streamCollect: Job? = null
+
+    /** The id of the last event received, which is where a reconnect resumes from. */
+    private var lastEventId: String? = null
+
+    @Volatile private var closedByUser = false
+    @Volatile private var resumeRequested = false
+    private var resumeSignal: CompletableDeferred<Unit>? = null
 
     // ---------------------------------------------------------------- transcript
 
@@ -169,11 +191,11 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
      * Posts the composed prompt as the user's message and asks the backend for looks:
      * `outfit/plan/occasional` when [occasional], otherwise `outfit/plan/regular`.
      *
-     * The backend answers a guardrail rejection at once; anything else comes back as
-     * a `status` envelope - the plan runs in the background - and this polls
-     * `outfit/plan/{runId}/status` every [POLL_INTERVAL_MS] until it succeeds, fails,
-     * or is stopped. Progress shows on a single thinking line, which the reply then
-     * takes the place of.
+     * The call opens a Server-Sent Events stream: the server pushes `status`, `step`,
+     * `question`, `plan`, `error` and `done` events as the run moves. Progress shows on
+     * a single thinking line with a checklist of the server's steps under it, and the
+     * reply takes the place of both. The run lives on the server and its heartbeat keeps
+     * the connection honest; the app never polls - a lost connection is resumed.
      */
     fun planOutfit(
         moodText: String,
@@ -200,26 +222,9 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
                     userToken = SupabaseAuth.freshAccessToken(getApplication()),
                     runId = currentRunId
                 )
-                val response = if (occasional) {
-                    RetrofitClient.apiService.planOccasionalOutfit(request)
-                } else {
-                    RetrofitClient.apiService.planRegularOutfit(request)
-                }
+                val path = if (occasional) "outfit/plan/occasional" else "outfit/plan/regular"
 
-                val body = response.body()
-                when {
-                    !response.isSuccessful || body == null ->
-                        failPlanning(thinkingId, "Sia couldn't plan this one (${response.code()}).")
-
-                    body.kind == KIND_STATUS -> {
-                        // A conversation that had no run yet is on the server's now.
-                        if (currentRunId == null) currentRunId = body.runId
-                        updateThinking(thinkingId, body.message.ifBlank { "Curating your looks..." })
-                        pollUntilDone(thinkingId, body.runId)
-                    }
-
-                    else -> handlePlanResponse(thinkingId, body)
-                }
+                streamPlan(thinkingId, path, request)
             } catch (e: CancellationException) {
                 // A stop or a screen exit - whoever cancelled has already said so.
                 throw e
@@ -231,73 +236,164 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
             } finally {
                 _isPlanning.value = false
                 planThinkingId = null
+                clearPlanBlock()
             }
         }
     }
 
     /**
-     * Polls a background run until it is no longer `running`, then shows how it ended.
+     * Plans over the event stream and returns once the outcome has been shown.
      *
-     * A failed poll is retried - one dropped request on mobile data is not a failed
-     * plan - but [MAX_POLL_FAILURES] in a row is. A run the server no longer knows
-     * (404: restarted, or long finished) is over. [MAX_POLL_MS] caps the whole wait.
+     * A dropped connection - including one the server's heartbeat stopped
+     * confirming - is resumed from the last event id; a run the server no longer
+     * knows (404) is over; after [MAX_STREAM_DROPS] drops in a row the plan fails.
      */
-    private suspend fun pollUntilDone(thinkingId: String, runId: String) {
-        val deadline = System.currentTimeMillis() + MAX_POLL_MS
-        var lastStep = -1
-        var failures = 0
+    private suspend fun streamPlan(
+        thinkingId: String,
+        path: String,
+        request: OutfitPlanRequest
+    ) {
+        var runId: String? = currentRunId
+        var finished = false
+        var drops = 0
+        lastEventId = null
+        closedByUser = false
+        resumeRequested = false
 
-        while (true) {
-            delay(POLL_INTERVAL_MS)
+        while (!finished) {
+            val flow = if (lastEventId == null) {
+                planStream.start(path, request)
+            } else {
+                planStream.resume(runId ?: return failPlanning(thinkingId, STREAM_FAILED), lastEventId)
+            }
+            var failure: PlanEvent.Failure? = null
 
-            if (System.currentTimeMillis() > deadline) {
-                stopOnServer(runId)
-                failPlanning(thinkingId, "Sia is taking too long on this one. Try again in a bit.")
-                return
+            coroutineScope {
+                streamCollect = launch {
+                    flow.collect { item ->
+                        item.id?.let { lastEventId = it }
+                        drops = 0
+
+                        // The receive side: each kind of event updates what the user sees.
+                        when (val event = item.event) {
+                            is PlanEvent.Status -> {
+                                if (event.runId.isNotBlank()) {
+                                    runId = event.runId
+                                    // A conversation that had no run yet is on the server's now.
+                                    if (currentRunId == null) currentRunId = event.runId
+                                }
+                                if (event.message.isNotBlank()) updateThinking(thinkingId, event.message)
+                            }
+
+                            is PlanEvent.Steps -> showSteps(event.steps)
+                            is PlanEvent.Question -> handlePlanResponse(thinkingId, event.response)
+                            is PlanEvent.Plan -> handlePlanResponse(thinkingId, event.response)
+                            is PlanEvent.Error -> handlePlanResponse(thinkingId, event.response)
+
+                            is PlanEvent.Done -> {
+                                finished = true
+                                endWithoutResult(thinkingId, event.state)
+                            }
+
+                            is PlanEvent.Failure -> failure = event
+                        }
+                    }
+                }
+                streamCollect?.join()
             }
 
-            val response = try {
-                RetrofitClient.apiService.planStatus(runId)
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                if (++failures >= MAX_POLL_FAILURES) {
-                    failPlanning(thinkingId, e.message ?: "Lost touch with Sia. Try again?")
+            if (finished) return
+
+            if (closedByUser) {
+                // The app closed the connection; the run goes on. Wait to be told to
+                // reconnect, then pick up after the last event seen.
+                if (!resumeRequested) {
+                    val signal = CompletableDeferred<Unit>()
+                    resumeSignal = signal
+                    signal.await()
+                }
+                resumeRequested = false
+                closedByUser = false
+                continue
+            }
+
+            val lost = failure
+            when {
+                lost?.code == 404 -> {
+                    failPlanning(thinkingId, "Sia lost track of this one. Try asking again.")
                     return
                 }
-                continue
-            }
 
-            if (response.code() == 404) {
-                failPlanning(thinkingId, "Sia lost track of this one. Try asking again.")
-                return
-            }
-
-            val body = response.body()
-            if (!response.isSuccessful || body == null) {
-                if (++failures >= MAX_POLL_FAILURES) {
-                    failPlanning(thinkingId, "Sia couldn't plan this one (${response.code()}).")
+                // Never got a single event, or the connection keeps dropping.
+                lastEventId == null && runId == null || ++drops > MAX_STREAM_DROPS -> {
+                    failPlanning(thinkingId, STREAM_FAILED)
                     return
                 }
-                continue
-            }
-            failures = 0
 
-            if (body.state == STATE_RUNNING) {
-                if (body.step != lastStep && body.message.isNotBlank()) {
-                    updateThinking(thinkingId, body.message)
-                    lastStep = body.step
-                }
-                continue
+                else -> delay(STREAM_RETRY_MS * drops)
             }
-
-            handlePlanResponse(thinkingId, body)
-            return
         }
     }
 
     /**
-     * The user's stop. Polling ends here and now; the server is asked to stop the
+     * The run ended. If nothing has replaced the thinking line yet - a cancel from
+     * somewhere else, or a failure that sent no error event - say how it ended.
+     */
+    private fun endWithoutResult(thinkingId: String, state: String) {
+        if (_items.value.none { it.id == thinkingId }) return
+        when (state) {
+            "cancelled" -> finishThinking(thinkingId, "Stopped. Tell me when you want to pick it back up.")
+            else -> failPlanning(thinkingId, "Sia couldn't finish this one. Try again?")
+        }
+    }
+
+    /** Shows the server's steps as a checklist under the thinking line. */
+    private fun showSteps(steps: List<StepState>) {
+        if (steps.isEmpty()) return
+        val block = ChatItem.PlanBlock(
+            id = planBlockId ?: newId().also { planBlockId = it },
+            header = "Sia's plan",
+            steps = steps.map { PlanStep(label = stepLabel(it.step), status = stepStatus(it.status)) }
+        )
+        if (_items.value.any { it.id == block.id }) replace(block) else append(block)
+    }
+
+    private fun clearPlanBlock() {
+        planBlockId?.let { remove(it) }
+        planBlockId = null
+    }
+
+    /** `find_shoes` reads as "Find shoes". */
+    private fun stepLabel(step: String): String =
+        step.replace('_', ' ').replace('-', ' ').trim().replaceFirstChar { it.uppercase() }
+
+    private fun stepStatus(status: String): StepStatus = when (status) {
+        "completed" -> StepStatus.DONE
+        "in_progress" -> StepStatus.IN_PROGRESS
+        "failed" -> StepStatus.FAILED
+        "skipped" -> StepStatus.SKIPPED
+        else -> StepStatus.TODO
+    }
+
+    /**
+     * Closes the stream without stopping the run. The server keeps working; the
+     * thinking line stays, and [resumeStream] reconnects and catches up on what was
+     * missed. Meant for when the screen is not visible.
+     */
+    fun closeStream() {
+        if (planJob?.isActive != true) return
+        closedByUser = true
+        streamCollect?.cancel()
+    }
+
+    /** Reconnects a stream closed by [closeStream], from the last event seen. */
+    fun resumeStream() {
+        resumeRequested = true
+        resumeSignal?.complete(Unit)
+    }
+
+    /**
+     * The user's stop. The stream ends here and now; the server is asked to stop the
      * crew too, best-effort - it ends at its next step, and nobody needs to wait
      * for that to say so.
      */
@@ -308,6 +404,7 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
 
         planThinkingId?.let { finishThinking(it, "Stopped. Tell me when you want to pick it back up.") }
         planThinkingId = null
+        clearPlanBlock()
         _isPlanning.value = false
 
         currentRunId?.let { runId -> viewModelScope.launch { stopOnServer(runId) } }
@@ -401,10 +498,9 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
         const val KIND_PERMISSION = "permission"
         const val KIND_ERROR = "error"
         const val KIND_STATUS = "status"
-        const val STATE_RUNNING = "running"
+        const val STREAM_FAILED = "Lost touch with Sia. Try again?"
 
-        const val POLL_INTERVAL_MS = 5_000L
-        const val MAX_POLL_FAILURES = 3
-        const val MAX_POLL_MS = 15 * 60 * 1_000L
+        const val STREAM_RETRY_MS = 1_000L
+        const val MAX_STREAM_DROPS = 3
     }
 }

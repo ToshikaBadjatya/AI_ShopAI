@@ -1,73 +1,78 @@
 # Session handoff
-Updated: 2026-12-26
+Updated: 2026-12-28
 
 ## State now
-- Branch `main`, uncommitted. The branch rule was removed from Implementation_Rules.md this session, and the Flow work from the last session is already on `main`.
-- Uncommitted: the controller work, the session files and edits to existing files (full list under *Files changed*).
-- Tests: `SUPABASE_URL=x SUPABASE_ANON_KEY=x uv run pytest` gives 268 passed, 1 skipped (the Context Builder tests, which wait for that tool).
+- Branch `main`, uncommitted. Nothing from the controller or streaming work has been committed.
+- Uncommitted: the controller work, the SSE streaming work (server and Android) and this session's one-file Android edit (full list under *Files changed*).
+- Tests: `SUPABASE_URL=x SUPABASE_ANON_KEY=x uv run pytest` gives 304 passed, 1 skipped (the Context Builder tests, which wait for that tool).
+- The Android Kotlin compiles after a clean build (`./gradlew clean`, then `compileDebugKotlin`, both offline). A stray `x` at the end of [PlanStreamClient.kt](src/shopai/mobile/app/src/main/java/com/shopai/android/data/api/PlanStreamClient.kt) had broken it; it was already removed when I looked.
 
 ## Tasks completed
-- The Recommendation Controller: the Flow's clear path now calls `Shopai.run_controller`. The controller agent designs the run with the `task_register` tool, Python validates each step, and `run_scenario` runs the steps (series or parallel), judges each against its criteria, retries up to 2 times, skips dependents of a failed step and falls back to plan, recommend, review, visualize when no usable design exists.
-- A scenario ledger (`memory.scenario`) holding each step's agent, tasks, dependencies, mode, criteria, status, attempts and evidence.
-- ARCHITECTURE.md: flow diagram, a controller section and the scenario memory row.
-- Feature_List.json: P05, P06 and P12 rewritten in place; G09 and G10 added.
-- The Marketplace agent is now a specialist the controller can use (scraper tool, `ALLOWED_AGENTS`, design guidance for buy requests). The Wardrobe manager is renamed the Wardrobe Agent in the docs and not built.
-- Fixed: specialist steps now run with the run's inputs, so `{shopping_request}` in an agent's goal is filled in.
-- Removed the "never commit to `main`" rule from Implementation_Rules.md, at the user's request.
+**Earlier (controller)**
+- The Recommendation Controller: the Flow's clear path calls `Shopai.run_controller`; the controller designs the run with `task_register`, Python validates each step, `run_scenario` runs, judges and retries steps, with a default sequence as fallback.
+- Scenario ledger (`memory.scenario`), ARCHITECTURE.md updates, Feature_List.json P05, P06, P12, G09, G10.
+
+**Streaming (found uncommitted at the start of this session)**
+- Server: a run keeps an event log (`runs.py`, 500 events). A POST with `Accept: text/event-stream` answers as Server-Sent Events; `GET /outfit/plan/{run_id}/events` resumes from `Last-Event-ID`. A heartbeat goes out every 15 seconds.
+- Events: `status`, `step`, `question`, `plan`, `error`, `done`, plus `: keep-alive` comments. `done` carries `succeeded`, `failed` or `cancelled`.
+- Android: `PlanStreamClient`, `ChatViewModel.streamPlan` with resume, a plan checklist in the chat.
+
+**This session**
+- Reviewed what happens when the chat is closed:
+  - App hidden: `closeStream()` drops the connection, the run continues, `resumeStream()` replays from the last event id.
+  - Network drop: the server ends only the generator; the app resumes from the last event id, and fails the plan after 3 drops in a row.
+  - Stop button: `POST /stop`, the run ends at its next step, `done` is `cancelled`.
+  - Leaving the chat screen: `clearCurrentTask()` calls `DELETE /task/{id}`, which stops the run and clears its ledger.
+- Removed the app's repeated GET polling of `/status`: `planByPolling`, `pollUntilDone`, their constants and the unused Retrofit `planRegularOutfit`, `planOccasionalOutfit` and `planStatus`. The run stays on the server; the 15 second heartbeat is the liveness signal, and `PlanStreamClient` now has a 45 second read timeout, so a connection silent for three heartbeats counts as dropped and is resumed. The server's `/status` endpoint is untouched.
+- Fixed in [ChatScreen.kt](src/shopai/mobile/app/src/main/java/com/shopai/android/screens/ChatScreen.kt): `onDispose` called `onLeave()` (so `clearCurrentTask`) on every disposal, including a rotation or other configuration change. That killed a run the user had not left. It now skips `onLeave()` when `activity.isChangingConfigurations` is true, using a small `findActivity()` helper.
 
 ## Verification steps
 | Check | Result |
 |---|---|
-| Full suite | 268 passed, 1 skipped |
-| `tests/test_task_register.py`, `tests/test_controller.py` | New, all pass |
-| `./init.sh check` at the start | All checks passed, port 8000 free |
-| Feature_List.json | Valid JSON, 42 entries |
+| Full suite | 304 passed, 1 skipped |
+| `uv run pytest tests/test_api_stream.py tests/test_run_events.py` | 30 passed |
+| Feature_List.json | P19 (server stream, `verified`) and P20 (Android stream, `built`) added; valid JSON, 44 entries |
+| `./gradlew compileDebugKotlin --offline` after removing the polling | BUILD SUCCESSFUL |
+| `./init.sh stop` then `start` | Restarted so the server runs the streaming code; smoke test passed |
+| Live stream, `Accept: text/event-stream` with an out-of-scope prompt | `error` (id 1) then `done` failed (id 2); `/events` for an unknown run gives 404 |
+| `./gradlew clean` then `compileDebugKotlin --offline` | BUILD SUCCESSFUL, so the ChatScreen change compiles |
 
 **Not checked:**
-- The controller on the live server: the design task and the judge task have never run against a real model. The local model may fumble the `task_register` calls; the default sequence is the fallback.
-- A detailed request against a narrow one giving different ledgers.
+- The ChatScreen change on a device or emulator (rotate during a plan, then leave with back). It compiles only; `assembleDebug` was not run.
+- A full streamed plan on the live server (only the guardrail rejection path was run), and the controller on a real model (design and judge tasks).
 - A stop during a controller run on the server.
-- Arize traces, Supabase with a signed-in user, the Android app.
+- The 45 second read timeout against a real dead connection (airplane mode mid-plan) on a device.
+- Arize traces, Supabase with a signed-in user.
 
 ## Files changed
-**New**
-- [src/shopai/scenario.py](src/shopai/scenario.py): allowed agents, retry cap, default sequence, `ensure_scenario`, `execution_layers`, `StepVerdict`
-- [src/shopai/memory/scenario_memory.py](src/shopai/memory/scenario_memory.py): the scenario ledger and its validation
-- [src/shopai/tools/task_register_tool.py](src/shopai/tools/task_register_tool.py): the Task Register tool
-- [src/shopai/controller.py](src/shopai/controller.py): `run_scenario`
-- [tests/test_task_register.py](tests/test_task_register.py), [tests/test_controller.py](tests/test_controller.py), [tests/test_context_builder.py](tests/test_context_builder.py)
+**New (uncommitted)**
+- [src/shopai/mobile/app/src/main/java/com/shopai/android/data/api/PlanStreamClient.kt](src/shopai/mobile/app/src/main/java/com/shopai/android/data/api/PlanStreamClient.kt): the SSE client
+- [tests/test_api_stream.py](tests/test_api_stream.py), [tests/test_run_events.py](tests/test_run_events.py): the stream and event-log tests
+- Controller files from the earlier session: scenario.py, memory/scenario_memory.py, tools/task_register_tool.py, controller.py and their tests
 
 **Modified**
-- [src/shopai/crew.py](src/shopai/crew.py): `run_controller`, `_design_scenario`, `_run_scenario_step`, `_judge_step`, `recommendation_controller_agent`
-- [src/shopai/flow.py](src/shopai/flow.py): `run_master` became `run_controller`
-- [src/shopai/config/agents.yaml](src/shopai/config/agents.yaml), [src/shopai/config/tasks.yaml](src/shopai/config/tasks.yaml): the controller agent and its design and judge tasks
-- [src/shopai/memory/__init__.py](src/shopai/memory/__init__.py): registers `memory.scenario`
-- [tests/test_flow.py](tests/test_flow.py), [tests/test_master_routing.py](tests/test_master_routing.py), [tests/test_master_run_id.py](tests/test_master_run_id.py), [tests/test_master_progress.py](tests/test_master_progress.py): patch `run_controller` instead of `recommendation_crew`
-- [ARCHITECTURE.md](ARCHITECTURE.md), [Feature_List.json](Feature_List.json), [Implementation.md](Implementation.md), [Implementation_Rules.md](Implementation_Rules.md)
+- [src/shopai/api/app.py](src/shopai/api/app.py), [src/shopai/runs.py](src/shopai/runs.py): the event log and SSE endpoints
+- [src/shopai/mobile/app/src/main/java/com/shopai/android/viewmodel/ChatViewModel.kt](src/shopai/mobile/app/src/main/java/com/shopai/android/viewmodel/ChatViewModel.kt) (polling removed), [ShopAIApiService.kt](src/shopai/mobile/app/src/main/java/com/shopai/android/data/api/ShopAIApiService.kt) (plan POST and status methods removed), [PlanStreamClient.kt](src/shopai/mobile/app/src/main/java/com/shopai/android/data/api/PlanStreamClient.kt) (45 second read timeout), [NavGraph.kt](src/shopai/mobile/app/src/main/java/com/shopai/android/navigation/NavGraph.kt), [ChatItem.kt](src/shopai/mobile/app/src/main/java/com/shopai/android/data/model/ChatItem.kt), [Models.kt](src/shopai/mobile/app/src/main/java/com/shopai/android/data/model/Models.kt), [PlanningItem.kt](src/shopai/mobile/app/src/main/java/com/shopai/android/reusables/chat/PlanningItem.kt): streaming, plan checklist, close and resume
+- [src/shopai/mobile/app/src/main/java/com/shopai/android/screens/ChatScreen.kt](src/shopai/mobile/app/src/main/java/com/shopai/android/screens/ChatScreen.kt): `onDispose` no longer calls `onLeave()` on a configuration change (this session)
+- Also modified, from the controller work: crew.py, flow.py, controller.py, memory/scenario_memory.py, ARCHITECTURE.md, Implementation.md, build.gradle.kts, test_controller.py, test_task_register.py
 
 ## Decisions made
 **By you**
-- The controller is the Recommendation agent, with two tools, Context Builder and Task Register; it delegates every step to the existing specialists.
-- Fixed agents, free order; approach A (validated and run for real).
-- Leave the Context Builder for now.
-- Rewrite Feature_List.json entries rather than append; preview the tests before implementing; update ARCHITECTURE.md with any architecture change.
+- The controller design decisions from the last handoff stand (Recommendation agent as controller, fixed agents in free order, Context Builder left for later).
+- Fix the `onDispose` to `clearCurrentTask` path (this session).
 
 **My calls**
-- The controller is a new agent, `recommendation_controller_agent`. `recommendation_agent` stays the product-finding specialist with the scraper, so the specialists are unchanged.
-- The verdict on a step is a structured answer (`StepVerdict`) that Python records in the ledger; the controller is not asked to call a tool after every step.
-- A step with no criteria passes without a model call.
-- A failed step skips its dependents; re-planning is not built.
-- Steps that name the same specialist take turns (a lock), so parallel steps never drive one agent from two threads.
-- Without Context Builder, the design task receives its context as task inputs.
-- The default sequence's visualize step depends on both recommend and review, so it runs last.
+- I read "scenario 1" as a rotation or configuration change being treated as leaving the chat, and guarded only that case. Leaving by back still stops the run and clears the ledger, as designed.
+- The stray `x` in PlanStreamClient.kt was gone by the time you asked me to remove it, so I changed nothing there.
+- No Android test was added: the app has no test directory. The check is manual (see Next step).
 
 ## Open questions
-1. Should the live check run next? It takes several minutes on the local model.
-2. Should G09 (status endpoint shows no controller ledger) be fixed before the Android app reads it?
-3. Should the old `recommendation_crew` and its five ledger tools be removed once the live check passes?
+1. Should leaving the chat really stop the run? It saves tokens but loses a plan the user might return to. The stream design allows letting it finish and resuming later.
+2. The `error` event for a rejected request carries `state: "succeeded"` in its payload while `done` says `failed`. Should the payload say `failed`?
+3. Should G09 (status endpoint shows no controller ledger) be fixed before the Android app reads it? (From the last handoff.)
 
 ## Next step
-Run the live checks in [Implementation.md](Implementation.md) with `./init.sh start`: a detailed request and "just show me a casual shirt". Update P05 and P06 in Feature_List.json after each passes.
+Check on an emulator: start a plan, rotate the device (the run must continue), then press back (the run must stop).
 
 ## Running processes
-Nothing started this session is running. A pytest run I started was stopped. Port 8001 may still be held by an older ShopAI copy that this session did not start.
+The API on port 8000 (pid 9761), started this session with `./init.sh start`. Stop it with `./init.sh stop`. Port 8001 may still be held by an older ShopAI copy.

@@ -334,5 +334,21 @@
     "evidence": "",
     "status": "not built",
     "updated_at": "2026-12-25T20:25:37Z"
+  },
+  {
+    "id": "P19",
+    "feature": "Plan event stream (server)",
+    "description": "A plan POST with Accept: text/event-stream answers as Server-Sent Events, and GET /outfit/plan/{runId}/events resumes after Last-Event-ID. Events: status, step, question, plan, error, done, with a 15 second keep-alive. The run keeps the last 500 events; a closed stream never stops the run, only /stop or DELETE /task does. Not checked against a real model run.",
+    "evidence": "tests/test_api_stream.py and tests/test_run_events.py, 30 passed on 2026-12-27 (disconnect ends the stream but not the run, resume replays later events only, stop ends with done cancelled, heartbeat)",
+    "status": "verified",
+    "updated_at": "2026-12-27T18:30:45Z"
+  },
+  {
+    "id": "P20",
+    "feature": "Plan event stream (Android)",
+    "description": "PlanStreamClient and ChatViewModel.streamPlan: events update the thinking line and plan checklist, a hidden app closes the stream and resumes from the last event id, and a lost connection is resumed (up to 3 drops in a row, then the plan fails). The app no longer polls /status: the server's 15 second heartbeat keeps the stream honest, and a read timeout of 45 seconds treats a silent connection as dropped. A rotation no longer calls clearCurrentTask; leaving the chat still stops the run. Compiles after a clean build; no unit tests and not run on a device or emulator.",
+    "evidence": "",
+    "status": "built",
+    "updated_at": "2026-12-27T18:42:47Z"
   }
 ]

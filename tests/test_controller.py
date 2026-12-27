@@ -78,13 +78,14 @@ def test_steps_with_the_same_dependency_share_a_layer(ledger):
 
 # ------------------------------------------------------------- the runner
 
-def _run(ledger, run_step=None, judge=None, should_stop=None, run="run-1"):
+def _run(ledger, run_step=None, judge=None, should_stop=None, run="run-1", on_step=None):
     return run_scenario(
         run, ledger,
         run_step or (lambda step, prior, feedback: f"out:{step['id']}"),
         judge or (lambda step, output: (True, "fine")),
         on_progress=lambda _: None,
         should_stop=should_stop or (lambda: False),
+        on_step=on_step,
     )
 
 
@@ -221,6 +222,42 @@ def test_the_controller_is_given_the_crew_inputs_for_the_run():
     assert args.args[1] == "run-1"
 
 
+# ---------------------------------------------------------- step events
+
+def _statuses(ledger):
+    """What on_step sees each time it is called: the first step's status."""
+    seen = []
+    return seen, lambda: seen.append(ledger.get("run-1")["steps"][0]["status"])
+
+
+def test_on_step_hears_a_step_start_and_pass(ledger):
+    ledger.register("run-1", "find", "recommendation_agent", ["find"])
+    seen, on_step = _statuses(ledger)
+    _run(ledger, on_step=on_step)
+    assert seen == ["running", "passed"]
+
+
+def test_on_step_hears_each_retry_and_the_failure(ledger):
+    ledger.register("run-1", "find", "recommendation_agent", ["find"])
+    seen, on_step = _statuses(ledger)
+    _run(ledger, judge=lambda step, output: (False, "bad"), on_step=on_step)
+    assert seen == ["running", "retry", "running", "retry", "running", "failed"]
+
+
+def test_on_step_hears_a_skipped_dependent(ledger):
+    ledger.register("run-1", "plan", "planning_agent", ["suggest"])
+    ledger.register("run-1", "find", "recommendation_agent", ["find"], depends_on=["plan"])
+    heard = []
+    _run(ledger, judge=lambda step, output: (False, "bad"),
+         on_step=lambda: heard.append([s["status"] for s in ledger.get("run-1")["steps"]]))
+    assert heard[-1] == ["failed", "skipped"]
+
+
+def test_a_missing_on_step_changes_nothing(ledger):
+    ledger.register("run-1", "find", "recommendation_agent", ["find"])
+    assert _run(ledger, on_step=None) == "out:find"
+
+
 # ------------------------------------------------------- the marketplace agent
 
 def test_the_marketplace_result_wins_when_it_holds_recommendations(ledger):
@@ -258,6 +295,20 @@ def test_a_marketplace_step_is_asked_for_the_json_shape_and_told_to_compare_pric
 
 
 # -------------------------------------------- Shopai.run_controller
+
+def test_the_controller_reports_the_design_once_it_is_registered():
+    shopai = Shopai()
+    shopai._design_scenario = MagicMock()
+    shopai._run_scenario_step = lambda *a, **k: PLAN
+    shopai._judge_step = lambda *a, **k: (True, "ok")
+    heard = []
+    shopai.run_controller(
+        {"shopping_request": "a dress"}, "run-ctl-2",
+        hook=lambda _: None, on_progress=lambda _: None, should_stop=lambda: False,
+        on_step=lambda: heard.append(1),
+    )
+    assert len(heard) >= 1
+
 
 def test_a_design_that_blows_up_still_runs_the_default_sequence(monkeypatch):
     """A bad generation must never fail the request."""

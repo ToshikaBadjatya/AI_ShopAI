@@ -101,6 +101,11 @@ def test_complete_marks_a_step_passed_and_keeps_the_evidence(ledger):
     assert step["evidence"] == "three looks, all under budget"
 
 
+def test_starting_a_step_marks_it_running(ledger):
+    _plan(ledger)
+    assert ledger.start("run-1", "plan")["status"] == "running"
+
+
 def test_a_rejected_step_is_retried_until_the_cap_then_fails(ledger):
     _plan(ledger)
     for attempt in range(1, MAX_RETRIES + 1):

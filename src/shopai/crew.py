@@ -367,6 +367,7 @@ class Shopai():
         hook: Callable[[Any], None] | None = None,
         on_progress: Callable[[str], None] | None = None,
         should_stop: Callable[[], bool] | None = None,
+        on_step: Callable[[], None] | None = None,
     ) -> str:
         """Design the run, then run it. Returns the final output text.
 
@@ -383,6 +384,8 @@ class Shopai():
         except Exception:
             pass
         ensure_scenario(ledger, run_id)
+        if on_step is not None:
+            on_step()
 
         return run_scenario(
             run_id,
@@ -393,6 +396,7 @@ class Shopai():
             judge=lambda step, output: self._judge_step(step, output, inputs, hook),
             on_progress=on_progress or _no_progress,
             should_stop=should_stop or _never_stop,
+            on_step=on_step,
         )
 
     def _design_scenario(
@@ -489,6 +493,7 @@ class Shopai():
         access_token: str = "",
         on_progress: Callable[[str], None] | None = None,
         should_stop: Callable[[], bool] | None = None,
+        on_step: Callable[[], None] | None = None,
     ) -> dict:
         """Run one turn of a request through the RecommendationFlow.
 
@@ -511,6 +516,7 @@ class Shopai():
             on_progress=on_progress,
             should_stop=should_stop,
             hook=step_hook(on_progress, should_stop),
+            on_step=on_step,
         )
         return flow.kickoff(inputs={
             "run_id": run_id or str(uuid.uuid4()),

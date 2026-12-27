@@ -76,26 +76,47 @@ The old Recommendation Master crew (`recommendation_crew` in [crew.py](src/shopa
 
 ## Request flow
 
-A plan can take minutes, so it runs in the background and the app polls for it.
+A plan can take minutes, so it runs in the background and the server streams what happens to the app as Server-Sent Events. The app opens the stream with the plan request itself, and can close it without stopping the run.
 
 ```mermaid
 sequenceDiagram
     participant App
     participant API
-    participant Crew as Agent crew
-    App->>API: POST /outfit/plan/regular or /occasional
+    participant Run as Background run
+    App->>API: POST /outfit/plan/regular or /occasional (Accept: text/event-stream)
     API->>API: Validate
     alt rejected
-        API-->>App: error message
+        API-->>App: event error, then done
     else accepted
-        API->>Crew: start background run
-        API-->>App: status and runId
-        loop until finished
-            App->>API: GET /outfit/plan/{runId}/status
-            API-->>App: progress or result
+        API->>Run: start background run
+        API-->>App: event status (carries the runId)
+        loop until the run ends
+            Run-->>API: progress, step changes, question or plan
+            API-->>App: events status, step, question, plan, error
         end
+        API-->>App: event done (succeeded, failed or cancelled)
     end
+    Note over App,API: The app can close the stream at any time. The run keeps going.
+    App->>API: GET /outfit/plan/{runId}/events with Last-Event-ID
+    API-->>App: events after that id
+    App->>API: POST /outfit/plan/{runId}/stop
+    API->>Run: stop at the next step
 ```
+
+Each event is `id`, `event` and a JSON `data`:
+
+| Event | When | Data |
+|---|---|---|
+| `status` | The progress line changes. The first one carries the `runId` | `message`, `step`, `runId` |
+| `step` | The controller's design is registered, or a step starts, passes, retries, fails or is skipped | `steps`: the whole list of `{step, status}` |
+| `question` | The clarifier asks something | A `PlanResponse` with kind `message` |
+| `plan` | The finished outfits, or a plain message in their place | A `PlanResponse` |
+| `error` | The request was refused or the run failed | A `PlanResponse` with kind `error` |
+| `done` | The run ended | `state` (`succeeded`, `failed` or `cancelled`), `runId` |
+
+- A step's `status` is `pending`, `in_progress`, `completed`, `failed` or `skipped`. The same `steps` list is on the final `PlanResponse` and on the status poll.
+- The server keeps the last 500 events of a run. A comment line (`: keep-alive`) goes out every 15 seconds so a mobile network doesn't drop an idle connection.
+- A client that doesn't send `Accept: text/event-stream` gets the older behaviour: the POST returns a `status` envelope and the client polls `GET /outfit/plan/{runId}/status`. The Android app falls back to this if the stream can't be opened.
 
 Inside the background run, [`RecommendationFlow`](src/shopai/flow.py) routes the request:
 
@@ -126,7 +147,7 @@ The Context Builder tool from the target design is not built yet.
 
 - The result is an outfit plan, a plain message (including a clarifying question) or an error.
 - Sending the same `runId` continues a conversation, so a vague request gets clearer over several turns.
-- `POST /outfit/plan/{runId}/stop` cancels a run.
+- `POST /outfit/plan/{runId}/stop` cancels a run. Closing the stream does not.
 - `DELETE /task/{runId}` discards its task ledger when the user leaves the chat.
 
 ## Memory and data

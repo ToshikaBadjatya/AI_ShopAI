@@ -47,5 +47,16 @@ data class PlanResponse(
     val runId: String = "",
     val errorKind: String = "system_down",
     val state: String = "",
-    val step: Int = 0
+    val step: Int = 0,
+    val steps: List<StepState> = emptyList()
+)
+
+/**
+ * One step of the server's design for this run. [step] is the step's name as the
+ * server registered it, and [status] is `pending`, `in_progress`, `completed`,
+ * `failed` or `skipped` - anything newer reads as pending.
+ */
+data class StepState(
+    val step: String = "",
+    val status: String = "pending"
 )

@@ -35,6 +35,7 @@ def run_scenario(
     judge: Judge,
     on_progress: Callable[[str], None],
     should_stop: Callable[[], bool],
+    on_step: Callable[[], None] | None = None,
 ) -> str:
     """Run the run's registered steps and return the final output text.
 
@@ -42,7 +43,11 @@ def run_scenario(
     parallel steps run together. A step is judged after every attempt and rerun
     with the judge's reason until it passes or the ledger marks it failed; a
     step whose dependency did not pass is skipped.
+
+    `on_step` is told whenever a step's status changes - it takes no argument,
+    the listener reads the ledger for what changed.
     """
+    tell = on_step or (lambda: None)
     steps = ledger.get(run_id)["steps"]
     outputs: dict[str, str] = {}
     unusable: set[str] = set()
@@ -53,6 +58,8 @@ def run_scenario(
             if should_stop():
                 raise RunCancelled()
             on_progress(_PHASE.get(step["agent"], progress.PLANNING))
+            ledger.start(run_id, step["id"])
+            tell()
             prior = {d: outputs[d] for d in step["depends_on"]}
             output = run_step(step, prior, feedback)
 
@@ -65,8 +72,11 @@ def run_scenario(
             if passed:
                 ledger.complete(run_id, step["id"], reason)
                 outputs[step["id"]] = output
+                tell()
                 return
-            if ledger.reject(run_id, step["id"], reason)["status"] == "failed":
+            status = ledger.reject(run_id, step["id"], reason)["status"]
+            tell()
+            if status == "failed":
                 unusable.add(step["id"])
                 return
             feedback = reason
@@ -81,6 +91,7 @@ def run_scenario(
             if blocked:
                 ledger.skip(run_id, step["id"], f"{', '.join(blocked)} did not pass")
                 unusable.add(step["id"])
+                tell()
             else:
                 runnable.append(step)
 

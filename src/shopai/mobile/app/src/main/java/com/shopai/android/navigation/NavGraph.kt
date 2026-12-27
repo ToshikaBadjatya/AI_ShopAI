@@ -146,7 +146,9 @@ fun NavGraph(
                 onSendMessage = { message -> chatViewModel.planOutfit(moodText = message) },
                 isPlanning = isPlanning,
                 onStop = { chatViewModel.stopPlanning() },
-                onLeave = { chatViewModel.clearCurrentTask() }
+                onLeave = { chatViewModel.clearCurrentTask() },
+                onHidden = { chatViewModel.closeStream() },
+                onShown = { chatViewModel.resumeStream() }
             )
         }
 

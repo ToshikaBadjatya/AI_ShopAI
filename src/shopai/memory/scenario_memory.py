@@ -30,7 +30,7 @@ class ScenarioMemory(Memory):
          "evidence": "",
          "reason": ""}
 
-    Statuses: pending, retry, passed, failed, skipped.
+    Statuses: pending, running, retry, passed, failed, skipped.
     """
 
     name = "scenario"
@@ -123,6 +123,13 @@ class ScenarioMemory(Memory):
             return dict(run["final_output"])
 
     # -------------------------------------------------------------- verdicts
+
+    def start(self, run_id: str, step_id: str) -> dict:
+        """The step is being run."""
+        with self._lock:
+            step = self._find(run_id, step_id)
+            step["status"] = "running"
+            return dict(step)
 
     def complete(self, run_id: str, step_id: str, evidence: str = "") -> dict:
         """The step's output met its criteria."""

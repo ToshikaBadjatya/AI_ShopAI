@@ -1,7 +1,7 @@
 package com.shopai.android.data.model
 
 /** State of a single step in a planning / thinking block. */
-enum class StepStatus { DONE, IN_PROGRESS, TODO }
+enum class StepStatus { DONE, IN_PROGRESS, TODO, FAILED, SKIPPED }
 
 data class PlanStep(
     val label: String,

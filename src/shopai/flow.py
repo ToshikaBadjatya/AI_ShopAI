@@ -38,6 +38,7 @@ class RecommendationFlow(Flow[RecommendationState]):
     _on_progress: Callable[[str], None] = PrivateAttr()
     _should_stop: Callable[[], bool] = PrivateAttr()
     _hook: Callable[[Any], None] = PrivateAttr()
+    _on_step: Callable[[], None] | None = PrivateAttr(default=None)
 
     def __init__(
         self,
@@ -46,6 +47,7 @@ class RecommendationFlow(Flow[RecommendationState]):
         on_progress: Callable[[str], None] | None = None,
         should_stop: Callable[[], bool] | None = None,
         hook: Callable[[Any], None] | None = None,
+        on_step: Callable[[], None] | None = None,
     ) -> None:
         super().__init__(suppress_flow_events=True)
         self._shopai = shopai
@@ -53,6 +55,7 @@ class RecommendationFlow(Flow[RecommendationState]):
         self._on_progress = on_progress or (lambda _: None)
         self._should_stop = should_stop or (lambda: False)
         self._hook = hook or (lambda _: None)
+        self._on_step = on_step
 
     def _check_stop(self) -> None:
         if self._should_stop():
@@ -116,6 +119,7 @@ class RecommendationFlow(Flow[RecommendationState]):
             hook=self._hook,
             on_progress=self._on_progress,
             should_stop=self._should_stop,
+            on_step=self._on_step,
         )
         self._check_stop()
         self._on_progress(progress.FINISHING)

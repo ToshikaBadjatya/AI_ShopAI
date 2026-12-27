@@ -18,6 +18,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Autorenew
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
@@ -125,6 +126,8 @@ private fun PlanStepRow(
                 StepStatus.DONE -> TextPrimary
                 StepStatus.IN_PROGRESS -> ShopAIRed
                 StepStatus.TODO -> TextHint
+                StepStatus.FAILED -> ShopAIRed
+                StepStatus.SKIPPED -> TextHint
             },
             fontWeight = if (step.status == StepStatus.IN_PROGRESS) {
                 FontWeight.Bold
@@ -174,6 +177,21 @@ private fun StepIndicator(status: StepStatus) {
                 .size(28.dp)
                 .background(StepPending, CircleShape)
         )
+
+        // A step that failed, or never ran because one it needed failed.
+        StepStatus.FAILED, StepStatus.SKIPPED -> Box(
+            modifier = Modifier
+                .size(28.dp)
+                .background(StepPending, CircleShape),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                imageVector = Icons.Default.Close,
+                contentDescription = if (status == StepStatus.FAILED) "Failed" else "Skipped",
+                tint = if (status == StepStatus.FAILED) ShopAIRed else TextHint,
+                modifier = Modifier.size(17.dp)
+            )
+        }
     }
 }
 

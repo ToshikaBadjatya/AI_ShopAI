@@ -11,11 +11,19 @@ allowed request starts the Recommendation Master in the background and gets a
 should stay open. The client then polls, and may stop the run:
   GET  /outfit/plan/{run_id}/status
   POST /outfit/plan/{run_id}/stop
+
+A client that sends `Accept: text/event-stream` gets the same run as a
+Server-Sent Events stream instead of polling: the plan POST answers with the
+stream, and a dropped connection resumes with
+  GET  /outfit/plan/{run_id}/events   (Last-Event-ID: the last id it saw)
+Events: status, step, question, plan, error, done. Closing a stream never
+stops the run; only /stop does.
 """
 
 from __future__ import annotations
 
 import asyncio
+import json
 import os
 import threading
 import uuid
@@ -25,7 +33,8 @@ from typing import Callable, Dict, List, Literal, Optional
 
 warnings.filterwarnings("ignore", category=SyntaxWarning, module="pysbd")
 
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Request
+from fastapi.responses import StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from opentelemetry import context as otel_context
 from opentelemetry import trace
@@ -103,6 +112,16 @@ class OutfitPlanResponse(BaseModel):
     products: List[ProductData] = []
 
 
+StepState = Literal["pending", "in_progress", "completed", "failed", "skipped"]
+
+
+class StepStatus(BaseModel):
+    """One step of the controller's design and where it has got to."""
+
+    step: str
+    status: StepState = "pending"
+
+
 class PlanResponse(BaseModel):
     """One shape for every outcome.
 
@@ -129,11 +148,36 @@ class PlanResponse(BaseModel):
     step: int = 0
     # The master's ledger, counted by status - {"completed": 2, "in_progress": 1}.
     ledger: Dict[str, int] = {}
+    # The controller's design, step by step, in the order it registered them.
+    # Empty until there is a design, and for a request that never reached it.
+    steps: List[StepStatus] = []
 
 
 # ---------------------------------------------------------------------------
 # Helpers
 # ---------------------------------------------------------------------------
+
+# What the ledger calls a step's state, and what the app is shown.
+_STEP_STATE = {
+    "pending": "pending",
+    "running": "in_progress",
+    "retry": "in_progress",
+    "passed": "completed",
+    "failed": "failed",
+    "skipped": "skipped",
+}
+
+
+def _steps(run_id: str) -> List[dict]:
+    """The run's design as the app sees it: [{"step": id, "status": ...}]."""
+    try:
+        return [
+            {"step": step["id"], "status": _STEP_STATE.get(step["status"], "pending")}
+            for step in memory.scenario.get(run_id)["steps"]
+        ]
+    except Exception:
+        return []
+
 
 def _platform_from_url(url: str) -> str:
     for name in ("amazon", "flipkart", "myntra", "meesho"):
@@ -250,8 +294,70 @@ def _spawn(job: Callable[[], None]) -> None:
 
 CANCELLED_MESSAGE = "Stopped. Tell me when you want to pick it back up."
 
+# An idle stream says something this often, so a mobile network or a proxy
+# does not close a connection that looks dead.
+HEARTBEAT_SECONDS = 15.0
 
-async def _plan(request: PlanRequest) -> PlanResponse:
+
+def _sse(event_id: int, event: str, data: object) -> str:
+    """One event in the Server-Sent Events wire format."""
+    return f"id: {event_id}\nevent: {event}\ndata: {json.dumps(data)}\n\n"
+
+
+async def _event_stream(
+    run_id: str, last_id: int, http: Request, heartbeat: float = HEARTBEAT_SECONDS,
+):
+    """A run's events, from after `last_id` until it ends or the client leaves.
+
+    Only reads the run's log. A client that disconnects ends this generator and
+    nothing else - the run carries on, and the app can reconnect and catch up.
+    """
+    loop = asyncio.get_running_loop()
+    cursor = last_id
+    while True:
+        if await http.is_disconnected():
+            return
+        events = await loop.run_in_executor(
+            None, runs.wait_for_events, run_id, cursor, heartbeat
+        )
+        if events is None:
+            return
+        for event_id, event, data in events:
+            yield _sse(event_id, event, data)
+            cursor = event_id
+            if event == "done":
+                return
+        if not events:
+            run = runs.get(run_id)
+            if run is None or run.state != "running":
+                return
+            yield ": keep-alive\n\n"
+
+
+def _stream_response(chunks) -> StreamingResponse:
+    return StreamingResponse(
+        chunks,
+        media_type="text/event-stream",
+        headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
+    )
+
+
+def _one_shot(run_id: str, response: PlanResponse) -> StreamingResponse:
+    """A stream for a request that never became a run: the answer, then done."""
+    response.runId = run_id
+
+    async def chunks():
+        yield _sse(1, "error", response.model_dump())
+        yield _sse(2, "done", {"state": "failed", "runId": run_id})
+
+    return _stream_response(chunks())
+
+
+def _wants_stream(http: Request) -> bool:
+    return "text/event-stream" in http.headers.get("accept", "")
+
+
+async def _plan(request: PlanRequest, http: Optional[Request] = None):
     """Check the request, then start the master in the background.
 
     The guardrail answers here, at once. Anything it allows becomes a
@@ -264,23 +370,27 @@ async def _plan(request: PlanRequest) -> PlanResponse:
     """
     token = request.userToken or ""
     run_id = request.runId or str(uuid.uuid4())
+    stream = http is not None and _wants_stream(http)
 
     verdict, rejection = await _guard(request.prompt)
     if rejection is not None:
         rejection.runId = run_id
-        return rejection
+        return _one_shot(run_id, rejection) if stream else rejection
 
     try:
         runs.start(run_id, STARTING)
     except ValueError:
         busy = _failure("I'm still working on your last message - give me a moment.", "busy")
         busy.runId = run_id
-        return busy
+        return _one_shot(run_id, busy) if stream else busy
 
     # The worker thread starts with an empty trace context; carry this
     # request's over so the crew's spans join its trace in Arize.
     trace_context = otel_context.get_current()
     _spawn(lambda: _run_job(request, run_id, token, verdict, trace_context))
+
+    if stream:
+        return _stream_response(_event_stream(run_id, 0, http))
 
     return PlanResponse(
         kind="status", state="running", runId=run_id, message=STARTING, step=0,
@@ -303,6 +413,7 @@ def _run_job(
                 request.prompt, {}, run_id=run_id, access_token=token,
                 on_progress=lambda line: runs.progress(run_id, line),
                 should_stop=lambda: runs.is_cancelled(run_id),
+                on_step=lambda: runs.emit(run_id, "step", {"steps": _steps(run_id)}),
             )
         except RunCancelled:
             runs.finish(
@@ -315,6 +426,7 @@ def _run_job(
             failure = _failure(f"Recommendation master failed: {exc}")
             failure.runId = run_id
             failure.state = "failed"
+            runs.emit(run_id, "error", failure.model_dump())
             runs.finish(run_id, "failed", failure)
             return
 
@@ -336,8 +448,14 @@ def _run_job(
             top_pick=result.get("top_pick", ""),
         )
         response.runId = acted_on
+        response.steps = [StepStatus(**s) for s in _steps(acted_on)]
 
         _compact_if_full(acted_on, token)
+
+        # A reply that is only a message because the request was unclear is the
+        # clarifier's question; anything else is the plan envelope, whatever it holds.
+        asking = response.kind == "message" and result.get("clarity", {}).get("tier") != "high"
+        runs.emit(run_id, "question" if asking else "plan", response.model_dump())
         runs.finish(run_id, "succeeded", response)
     finally:
         if attached is not None:
@@ -345,15 +463,29 @@ def _run_job(
 
 
 @app.post("/outfit/plan/regular", response_model=PlanResponse)
-async def plan_regular(request: PlanRequest) -> PlanResponse:
-    """Guardrail, then the Recommendation Master crew."""
-    return await _plan(request)
+async def plan_regular(request: PlanRequest, http: Request):
+    """Guardrail, then the Recommendation Controller. A stream if the client asks."""
+    return await _plan(request, http)
 
 
 @app.post("/outfit/plan/occasional", response_model=PlanResponse)
-async def plan_occasional(request: PlanRequest) -> PlanResponse:
-    """Guardrail, then the Recommendation Master crew - same pipeline as regular."""
-    return await _plan(request)
+async def plan_occasional(request: PlanRequest, http: Request):
+    """Guardrail, then the Recommendation Controller - same pipeline as regular."""
+    return await _plan(request, http)
+
+
+@app.get("/outfit/plan/{run_id}/events")
+async def plan_events(run_id: str, http: Request, lastEventId: int = 0):
+    """Resume a run's event stream after the events a client already has.
+
+    The id comes from the Last-Event-ID header an EventSource client sends on
+    reconnect, or from `lastEventId` for one that cannot set headers.
+    """
+    if runs.get(run_id) is None:
+        raise HTTPException(status_code=404, detail=f"No run '{run_id}'.")
+    header = http.headers.get("last-event-id", "")
+    last_id = int(header) if header.isdigit() else lastEventId
+    return _stream_response(_event_stream(run_id, last_id, http))
 
 
 @app.get("/outfit/plan/{run_id}/status", response_model=PlanResponse)
@@ -380,6 +512,7 @@ async def plan_status(run_id: str) -> PlanResponse:
     return PlanResponse(
         kind="status", state="running", runId=run_id,
         message=run.message, step=run.step, ledger=ledger,
+        steps=[StepStatus(**s) for s in _steps(run_id)],
     )
 
 

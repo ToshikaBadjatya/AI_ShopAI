@@ -36,6 +36,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import android.app.Activity
+import android.content.Context
+import android.content.ContextWrapper
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLifecycleOwner
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -81,8 +88,12 @@ fun ChatScreen(
     /** While Sia is working, the send button becomes a stop button. */
     isPlanning: Boolean = false,
     onStop: () -> Unit = {},
-    /** Fired when this screen leaves composition - e.g. navigating back. */
-    onLeave: () -> Unit = {}
+    /** Fired when the user leaves the chat - e.g. navigating back. Not on a rotation. */
+    onLeave: () -> Unit = {},
+    /** The app went to the background: the live connection can close; the run goes on. */
+    onHidden: () -> Unit = {},
+    /** The app came back: reconnect and catch up. */
+    onShown: () -> Unit = {}
 ) {
     val listState = rememberLazyListState()
 
@@ -92,8 +103,26 @@ fun ChatScreen(
         }
     }
 
+    // A rotation or other configuration change disposes this screen too, but the
+    // user has not left: the run must survive it. Only a real exit clears the task.
+    val activity = LocalContext.current.findActivity()
     DisposableEffect(Unit) {
-        onDispose { onLeave() }
+        onDispose {
+            if (activity?.isChangingConfigurations != true) onLeave()
+        }
+    }
+
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            when (event) {
+                Lifecycle.Event.ON_STOP -> onHidden()
+                Lifecycle.Event.ON_START -> onShown()
+                else -> Unit
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
     Scaffold(
@@ -345,4 +374,13 @@ private fun ChatScreenErrorStatesPreview() {
     ShopAITheme {
         ChatScreen(items = sampleErrorChatItems)
     }
+}
+
+private fun Context.findActivity(): Activity? {
+    var context = this
+    while (context is ContextWrapper) {
+        if (context is Activity) return context
+        context = context.baseContext
+    }
+    return null
 }
