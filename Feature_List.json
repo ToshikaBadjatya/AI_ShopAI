@@ -358,5 +358,13 @@
     "evidence": "",
     "status": "built",
     "updated_at": "2026-12-27T21:17:51Z"
+  },
+  {
+    "id": "P22",
+    "feature": "Conversation table, one row per conversation",
+    "description": "public.conversations holds conversation_id, user_id and a jsonb array of messages, one row per conversation. conversation_memory.append calls the append_conversation_message database function (security invoker, so row level security applies) and history reads the row; user_text and the clarifier's history tool are unchanged. A plan call without runId starts a new conversation; sending the runId continues it. Migration 0003 is applied to Supabase: the table and function exist, an unauthenticated call is refused by row level security, and the old public.conversation table is gone. Not yet checked: a real signed-in write from the app, that the backfilled row count matches, and an expired token (the write failure is swallowed and not logged, so clarification would silently score the latest message alone).",
+    "evidence": "tests/test_conversation_sql.py (6 tests: rpc call, unknown sender, history order and empty case, user_text excludes agent turns, token required) and tests/test_api_plan.py (a call without runId starts a new conversation on regular and occasional; a runId continues it), full suite 311 passed on 2026-12-28. Live probe on 2026-12-28: conversations answers 200, append_conversation_message answers 401 row level security for an unauthenticated call, the old conversation table answers 404.",
+    "status": "built",
+    "updated_at": "2026-12-27T23:37:02Z"
   }
 ]

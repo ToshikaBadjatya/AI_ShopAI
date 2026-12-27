@@ -337,3 +337,32 @@ def test_clearing_the_task_stops_a_running_run():
         client.delete("/task/run-1")
 
     assert runs.is_cancelled("run-1")
+
+
+def _post(path, **body):
+    with patch("shopai.api.app.Shopai") as shopai, patch("shopai.api.app.memory"):
+        shopai.return_value.run_validation.return_value = {
+            "allowed": True, "rejection": "", "message": "", "findings": {}
+        }
+        shopai.return_value.run_master_recommendation.return_value = {
+            "recommendations": [], "summary": "What's the occasion?",
+            "raw": "", "run_id": body.get("runId", "x"), "clarity": {"tier": "low"},
+        }
+        return client.post(path, json={"prompt": "help me with my style", **body})
+
+
+@pytest.mark.parametrize("path", ["/outfit/plan/regular", "/outfit/plan/occasional"])
+def test_each_plan_call_without_a_run_id_starts_a_new_conversation(path):
+    import uuid
+
+    first = _post(path).json()["runId"]
+    second = _post(path).json()["runId"]
+
+    assert uuid.UUID(first) != uuid.UUID(second)
+
+
+def test_sending_the_run_id_back_continues_the_same_conversation():
+    first = _post("/outfit/plan/regular").json()["runId"]
+    again = _post("/outfit/plan/regular", runId=first).json()["runId"]
+
+    assert again == first

@@ -156,7 +156,7 @@ The Context Builder tool from the target design is not built yet.
 | Memory | Holds | Lifetime | Store |
 |---|---|---|---|
 | User | Profile, sizing, preferences, cultural context | Across sessions | Supabase (Postgres with row level security) |
-| Conversation | Transcript and summary of each run | Per run | Supabase and Mem0 |
+| Conversation | One row per conversation (`conversation_id`, `user_id`, all messages) and a Mem0 summary. A plan call without a `runId` starts a conversation; sending the id back continues it | Per conversation | Supabase and Mem0 |
 | Task | The master's ledger of steps and statuses | Per run | In process |
 | Scenario | The controller's designed steps, criteria, verdicts and final output | Per run | In process |
 | Wardrobe | Items the user owns | Across sessions | To be decided |

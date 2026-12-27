@@ -17,7 +17,6 @@ from supabase import Client, create_client
 
 from shopai.llm import calculate_context_usage, default_llm
 from shopai.memory.base import Memory
-from shopai.memory.user_memory import user_id_from_token
 
 Message = dict[str, str]
 Messages = Union[str, Message, list[Message]]
@@ -30,7 +29,7 @@ DEFAULT_KEEP_RECENT = 6
 # gateway picks per call, so any hand-tuned token figure would be guesswork.
 MAX_CONVERSATION_CONTEXT = 80
 
-CONVERSATION_TABLE = "conversation"
+CONVERSATION_TABLE = "conversations"
 
 SENDERS = {"user", "agent"}
 
@@ -242,42 +241,42 @@ class ConversationMemory(Memory):
     # reads the turns rather than the summary, so compaction can never change
     # a run's clarity score.
 
-    def append(self, run_id: str, sender: str, message: str, *, access_token: str) -> dict:
-        """Record one turn."""
+    def append(self, conversation_id: str, sender: str, message: str, *, access_token: str) -> dict:
+        """Record one turn in the conversation's row, creating the row on the first turn.
+
+        Done by a database function so two writes cannot overwrite each other,
+        and so the row's owner is the signed-in user, not whoever the caller names.
+        """
         if sender not in SENDERS:
             raise ValueError(f"Unknown sender '{sender}'. Use one of: {', '.join(sorted(SENDERS))}.")
 
-        user_id = user_id_from_token(access_token)
         result = (
             _supabase(access_token)
-            .table(CONVERSATION_TABLE)
-            .insert({
-                "run_id": run_id,
-                "user_id": user_id,
-                "sender": sender,
-                "message": message,
+            .rpc("append_conversation_message", {
+                "p_conversation_id": conversation_id,
+                "p_sender": sender,
+                "p_message": message,
             })
             .execute()
         )
-        return result.data[0] if result.data else {}
+        return {"conversation_id": result.data}
 
-    def history(self, run_id: str, *, access_token: str) -> list[dict]:
-        """Every turn in this run, oldest first."""
+    def history(self, conversation_id: str, *, access_token: str) -> list[dict]:
+        """Every turn in this conversation, oldest first. Empty if it does not exist."""
         result = (
             _supabase(access_token)
             .table(CONVERSATION_TABLE)
-            .select("*")
-            .eq("run_id", run_id)
-            .order("created_at")
+            .select("messages")
+            .eq("conversation_id", conversation_id)
             .execute()
         )
-        return result.data or []
+        return result.data[0]["messages"] if result.data else []
 
-    def user_text(self, run_id: str, *, access_token: str) -> str:
+    def user_text(self, conversation_id: str, *, access_token: str) -> str:
         """Every user turn joined - what clarity scoring reads.
 
         The agent's own turns are excluded deliberately: a question listing
         colour options would otherwise score as the user having named colours.
         """
-        turns = self.history(run_id, access_token=access_token)
+        turns = self.history(conversation_id, access_token=access_token)
         return "\n".join(t["message"] for t in turns if t.get("sender") == "user")

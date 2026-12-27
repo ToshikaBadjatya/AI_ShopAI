@@ -2,81 +2,70 @@
 Updated: 2026-12-28
 
 ## State now
-- Branch `main`, uncommitted. Nothing from the controller or streaming work has been committed.
-- Uncommitted: the controller work, the SSE streaming work (server and Android) and this session's one-file Android edit (full list under *Files changed*).
-- Tests: `SUPABASE_URL=x SUPABASE_ANON_KEY=x uv run pytest` gives 307 passed, 1 skipped (the Context Builder tests, which wait for that tool).
-- The Android Kotlin compiles after a clean build (`./gradlew clean`, then `compileDebugKotlin`, both offline). A stray `x` at the end of [PlanStreamClient.kt](src/shopai/mobile/app/src/main/java/com/shopai/android/data/api/PlanStreamClient.kt) had broken it; it was already removed when I looked.
+- Branch `main`. The controller, streaming and clarifier work from earlier sessions is committed (latest commit `077fe5a`).
+- Uncommitted: the conversation table work only (see *Files changed*).
+- Tests: `SUPABASE_URL=x SUPABASE_ANON_KEY=x uv run pytest` gives 311 passed, 1 skipped (the Context Builder tests).
+- Migration 0003 is applied to Supabase.
 
 ## Tasks completed
-**Earlier (controller)**
-- The Recommendation Controller: the Flow's clear path calls `Shopai.run_controller`; the controller designs the run with `task_register`, Python validates each step, `run_scenario` runs, judges and retries steps, with a default sequence as fallback.
-- Scenario ledger (`memory.scenario`), ARCHITECTURE.md updates, Feature_List.json P05, P06, P12, G09, G10.
-
-**Streaming (found uncommitted at the start of this session)**
-- Server: a run keeps an event log (`runs.py`, 500 events). A POST with `Accept: text/event-stream` answers as Server-Sent Events; `GET /outfit/plan/{run_id}/events` resumes from `Last-Event-ID`. A heartbeat goes out every 15 seconds.
-- Events: `status`, `step`, `question`, `plan`, `error`, `done`, plus `: keep-alive` comments. `done` carries `succeeded`, `failed` or `cancelled`.
-- Android: `PlanStreamClient`, `ChatViewModel.streamPlan` with resume, a plan checklist in the chat.
-
-**This session**
-- Reviewed what happens when the chat is closed:
-  - App hidden: `closeStream()` drops the connection, the run continues, `resumeStream()` replays from the last event id.
-  - Network drop: the server ends only the generator; the app resumes from the last event id, and fails the plan after 3 drops in a row.
-  - Stop button: `POST /stop`, the run ends at its next step, `done` is `cancelled`.
-  - Leaving the chat screen: `clearCurrentTask()` calls `DELETE /task/{id}`, which stops the run and clears its ledger.
-- Removed the app's repeated GET polling of `/status`: `planByPolling`, `pollUntilDone`, their constants and the unused Retrofit `planRegularOutfit`, `planOccasionalOutfit` and `planStatus`. The run stays on the server; the 15 second heartbeat is the liveness signal, and `PlanStreamClient` now has a 45 second read timeout, so a connection silent for three heartbeats counts as dropped and is resumed. The server's `/status` endpoint is untouched.
-- Clarification agent: thinking switched off. [llm.py](src/shopai/llm.py) `llm_for` takes `thinking` (False sends `reasoning_effort="none"`) and `quick_llm()` returns the default model that way; [crew.py](src/shopai/crew.py) `clarification_agent` uses it. Other agents are unchanged. Tests: [tests/test_llm_thinking.py](tests/test_llm_thinking.py), and `test_clarification_agent_shares_the_default_model` became `..._uses_the_default_model_with_thinking_off`.
-- Fixed in [ChatScreen.kt](src/shopai/mobile/app/src/main/java/com/shopai/android/screens/ChatScreen.kt): `onDispose` called `onLeave()` (so `clearCurrentTask`) on every disposal, including a rotation or other configuration change. That killed a run the user had not left. It now skips `onLeave()` when `activity.isChangingConfigurations` is true, using a small `findActivity()` helper.
+**Conversation table, one row per conversation (Feature_List P22)**
+- New table `public.conversations`: `conversation_id` (the plan call's UUID), `user_id`, `messages` (jsonb array of `{sender, message, created_at}`), timestamps. Row level security on, four policies on `auth.uid() = user_id`.
+- New database function `append_conversation_message(p_conversation_id, p_sender, p_message)`: `security invoker`, creates the row on the first turn and appends atomically after that. `user_id` comes from `auth.uid()`, so another user's id cannot be written to.
+- `ConversationMemory.append` calls the function; `history` reads the row and returns the same list of turns as before, so `user_text`, `_run_text` and the clarifier's history tool did not change.
+- Migration 0003 copies the old rows, checks the count, then drops `public.conversation`, in one transaction.
+- A plan call without `runId` starts a new conversation (already the behaviour); sending the `runId` back continues it. Tests added for `regular` and `occasional`.
+- Python names `conversation_id` in the memory layer only. The API's `runId`, the internal `run_id` and Mem0's `run_id` scope key are unchanged, so the Android app is untouched.
+- A logging change for failed transcript writes was built, then removed at your request. `_append_turn` and `_run_text` swallow errors silently again.
 
 ## Verification steps
 | Check | Result |
 |---|---|
-| Full suite | 304 passed, 1 skipped |
-| `uv run pytest tests/test_api_stream.py tests/test_run_events.py` | 30 passed |
-| Feature_List.json | P19 (server stream, `verified`) and P20 (Android stream, `built`) added; valid JSON, 44 entries |
-| `./gradlew compileDebugKotlin --offline` after removing the polling | BUILD SUCCESSFUL |
-| `./init.sh stop` then `start` | Restarted so the server runs the streaming code; smoke test passed |
-| Live stream, `Accept: text/event-stream` with an out-of-scope prompt | `error` (id 1) then `done` failed (id 2); `/events` for an unknown run gives 404 |
-| `./gradlew clean` then `compileDebugKotlin --offline` | BUILD SUCCESSFUL, so the ChatScreen change compiles |
+| Full suite | 311 passed, 1 skipped |
+| `tests/test_conversation_sql.py`, `tests/test_api_plan.py` (new cases) | pass; the four rewritten conversation tests failed before the code change |
+| Live: two plan calls without `runId` | two different run ids |
+| Live: reply sent with the first `runId` | same run id; the reply was scored on that message alone (no user token, so nothing was stored) |
+| `supabase migration list` | 0001, 0002, 0003 on both sides |
+| Probe with the anon key | `conversations` 200 `[]`; old `conversation` 404; function refused with a row level security error (401) |
+| Server restarted through `./init.sh` after the migration | smoke test passed |
 
 **Not checked:**
-- That the gateway or Ollama Qwen3 honours `reasoning_effort="none"`: time one clarification call on the live server. If it still thinks, send the provider's own switch (Ollama `think: false`).
-- The ChatScreen change on a device or emulator (rotate during a plan, then leave with back). It compiles only; `assembleDebug` was not run.
-- A full streamed plan on the live server (only the guardrail rejection path was run), and the controller on a real model (design and judge tasks).
-- A stop during a controller run on the server.
-- The 45 second read timeout against a real dead connection (airplane mode mid-plan) on a device.
-- Arize traces, Supabase with a signed-in user.
+- A signed-in write from the app: one `conversations` row per chat with user and agent turns in order, and a second request scored on both user turns.
+- That the backfilled count matches. The migration checks it inside the transaction, but I did not query the counts.
+- A second user sending the first user's `runId` (should write nothing).
+- An expired token. The write failure is swallowed and not logged, so clarification would silently score the latest message alone.
+- Items from earlier handoffs: ChatScreen rotation on a device, a full streamed plan on a real model, Arize traces.
 
 ## Files changed
-**New (uncommitted)**
-- [src/shopai/mobile/app/src/main/java/com/shopai/android/data/api/PlanStreamClient.kt](src/shopai/mobile/app/src/main/java/com/shopai/android/data/api/PlanStreamClient.kt): the SSE client
-- [tests/test_api_stream.py](tests/test_api_stream.py), [tests/test_run_events.py](tests/test_run_events.py): the stream and event-log tests
-- Controller files from the earlier session: scenario.py, memory/scenario_memory.py, tools/task_register_tool.py, controller.py and their tests
+**New**
+- [supabase/migrations/0003_conversations.sql](supabase/migrations/0003_conversations.sql): table, policies, append function, backfill, drop of the old table
 
 **Modified**
-- [src/shopai/api/app.py](src/shopai/api/app.py), [src/shopai/runs.py](src/shopai/runs.py): the event log and SSE endpoints
-- [src/shopai/mobile/app/src/main/java/com/shopai/android/viewmodel/ChatViewModel.kt](src/shopai/mobile/app/src/main/java/com/shopai/android/viewmodel/ChatViewModel.kt) (polling removed), [ShopAIApiService.kt](src/shopai/mobile/app/src/main/java/com/shopai/android/data/api/ShopAIApiService.kt) (plan POST and status methods removed), [PlanStreamClient.kt](src/shopai/mobile/app/src/main/java/com/shopai/android/data/api/PlanStreamClient.kt) (45 second read timeout), [NavGraph.kt](src/shopai/mobile/app/src/main/java/com/shopai/android/navigation/NavGraph.kt), [ChatItem.kt](src/shopai/mobile/app/src/main/java/com/shopai/android/data/model/ChatItem.kt), [Models.kt](src/shopai/mobile/app/src/main/java/com/shopai/android/data/model/Models.kt), [PlanningItem.kt](src/shopai/mobile/app/src/main/java/com/shopai/android/reusables/chat/PlanningItem.kt): streaming, plan checklist, close and resume
-- [src/shopai/mobile/app/src/main/java/com/shopai/android/screens/ChatScreen.kt](src/shopai/mobile/app/src/main/java/com/shopai/android/screens/ChatScreen.kt): `onDispose` no longer calls `onLeave()` on a configuration change (this session)
-- [src/shopai/llm.py](src/shopai/llm.py), [src/shopai/crew.py](src/shopai/crew.py), [tests/test_clarification_agent.py](tests/test_clarification_agent.py), new [tests/test_llm_thinking.py](tests/test_llm_thinking.py): clarifier thinking off
-- Also modified, from the controller work: crew.py, flow.py, controller.py, memory/scenario_memory.py, ARCHITECTURE.md, Implementation.md, build.gradle.kts, test_controller.py, test_task_register.py
+- [src/shopai/memory/conversation_memory.py](src/shopai/memory/conversation_memory.py): `CONVERSATION_TABLE` is `conversations`; `append` uses the RPC; `history` reads the row; parameters named `conversation_id`
+- [tests/test_conversation_sql.py](tests/test_conversation_sql.py): rewritten for the new shape
+- [tests/test_api_plan.py](tests/test_api_plan.py): new-vs-continue tests
+- [ARCHITECTURE.md](ARCHITECTURE.md): the Conversation row
+- [Feature_List.json](Feature_List.json): P22 added, status `built`
 
 ## Decisions made
 **By you**
-- The controller design decisions from the last handoff stand (Recommendation agent as controller, fixed agents in free order, Context Builder left for later).
-- Fix the `onDispose` to `clearCurrentTask` path (this session).
-- Switch off thinking for the clarification agent (read "classifier agent" as that one).
+- One row per conversation, all messages in a jsonb array.
+- A new conversation unless the `runId` is sent back.
+- Rename to `conversation_id` in the table and memory layer only.
+- Drop the old `conversation` table once the copy is checked.
+- Remove the failed-write logging for now.
 
 **My calls**
-- I read "scenario 1" as a rotation or configuration change being treated as leaving the chat, and guarded only that case. Leaving by back still stops the run and clears the ledger, as designed.
-- The stray `x` in PlanStreamClient.kt was gone by the time you asked me to remove it, so I changed nothing there.
-- No Android test was added: the app has no test directory. The check is manual (see Next step).
+- The append is a database function, not a read then write from Python, so two writes cannot overwrite each other.
+- `security invoker`, so row level security protects the function too.
+- I could not apply the migration myself (the server holds no privileged key); you applied it.
 
 ## Open questions
-1. Should leaving the chat really stop the run? It saves tokens but loses a plan the user might return to. The stream design allows letting it finish and resuming later.
-2. The `error` event for a rejected request carries `state: "succeeded"` in its payload while `done` says `failed`. Should the payload say `failed`?
-3. Should G09 (status endpoint shows no controller ledger) be fixed before the Android app reads it? (From the last handoff.)
+1. Should failed transcript writes be logged? Without it, an expired token or a table problem is invisible. The version I removed logged the conversation id and error type, never the token or the message.
+2. [Implementation.md](Implementation.md) still describes the streaming work, which is committed. Replace it with the conversation work, or with "Nothing in progress"?
+3. The design spec for this change is not written (`docs/superpowers/specs/`).
 
 ## Next step
-Check on an emulator: start a plan, rotate the device (the run must continue), then press back (the run must stop).
+Send a chat from the signed-in app, then run in the SQL editor: `select conversation_id, jsonb_array_length(messages) as turns, updated_at from public.conversations order by updated_at desc limit 5;`. If the row is missing, the app is probably not sending a valid `userToken`. Then move P22 to `verified`.
 
 ## Running processes
-The API on port 8000 (pid 14745), started this session with `./init.sh start`. Stop it with `./init.sh stop`. Port 8001 may still be held by an older ShopAI copy.
+The API on port 8000 (pid 20656), started this session with `./init.sh start`. Stop it with `./init.sh stop`.
