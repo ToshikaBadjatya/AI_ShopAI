@@ -298,7 +298,6 @@ CANCELLED_MESSAGE = "Stopped. Tell me when you want to pick it back up."
 # does not close a connection that looks dead.
 HEARTBEAT_SECONDS = 15.0
 
-
 def _sse(event_id: int, event: str, data: object) -> str:
     """One event in the Server-Sent Events wire format."""
     return f"id: {event_id}\nevent: {event}\ndata: {json.dumps(data)}\n\n"

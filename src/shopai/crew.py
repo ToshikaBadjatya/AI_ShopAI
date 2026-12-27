@@ -10,7 +10,7 @@ from crewai.project import CrewBase, agent, crew, task
 from crewai.agents.agent_builder.base_agent import BaseAgent
 
 from shopai.clarity import score_request
-from shopai.llm import default_llm, llm_for
+from shopai.llm import default_llm, llm_for, quick_llm
 from shopai.memory import memory
 from shopai.prompts import (
     PLANNING_PROMPT_TEMPLATE,
@@ -243,7 +243,8 @@ class Shopai():
         one to hand work to.
         """
         return Agent(
-            llm=default_llm(),
+            # Short judgement work: answer without the thinking pass.
+            llm=quick_llm(),
             config=self.agents_config['clarification_agent'],  # type: ignore[index]
             tools=clarification_context_tools(run_id, access_token),
             allow_delegation=False,

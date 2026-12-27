@@ -350,5 +350,13 @@
     "evidence": "",
     "status": "built",
     "updated_at": "2026-12-27T18:42:47Z"
+  },
+  {
+    "id": "P21",
+    "feature": "Clarifier thinking off",
+    "description": "The clarification agent answers without the model's thinking pass: llm_for(thinking=False) sends reasoning_effort \"none\" and quick_llm() returns that client (src/shopai/llm.py, used in crew.py). Other agents keep the default. Not yet checked that the gateway or Ollama Qwen3 honours it, or that it cuts the clarifier's time (see G05).",
+    "evidence": "",
+    "status": "built",
+    "updated_at": "2026-12-27T21:17:51Z"
   }
 ]

@@ -22,9 +22,13 @@ def test_clarification_agent_does_not_delegate():
     assert agent.allow_delegation is False
 
 
-def test_clarification_agent_shares_the_default_model():
+def test_clarification_agent_uses_the_default_model_with_thinking_off():
     shopai = Shopai()
-    assert shopai.clarification_agent().llm is shopai.recommendation_agent().llm
+    clarifier = shopai.clarification_agent().llm
+    default = shopai.recommendation_agent().llm
+    assert clarifier.model == default.model
+    assert clarifier.reasoning_effort == "none"
+    assert default.reasoning_effort is None
 
 
 from unittest.mock import MagicMock, patch

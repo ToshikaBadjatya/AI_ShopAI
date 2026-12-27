@@ -116,7 +116,8 @@ Each event is `id`, `event` and a JSON `data`:
 
 - A step's `status` is `pending`, `in_progress`, `completed`, `failed` or `skipped`. The same `steps` list is on the final `PlanResponse` and on the status poll.
 - The server keeps the last 500 events of a run. A comment line (`: keep-alive`) goes out every 15 seconds so a mobile network doesn't drop an idle connection.
-- A client that doesn't send `Accept: text/event-stream` gets the older behaviour: the POST returns a `status` envelope and the client polls `GET /outfit/plan/{runId}/status`. The Android app falls back to this if the stream can't be opened.
+- A client that doesn't send `Accept: text/event-stream` gets the older behaviour: the POST returns a `status` envelope and the client polls `GET /outfit/plan/{runId}/status`. The Android app does not poll: it follows the stream, treats three missed keep-alives (a 45 second read timeout) as a drop, and resumes from the last event id, giving up after 3 drops in a row.
+- Leaving the chat screen calls `DELETE /task/{runId}`, which stops the run. A screen rotation does not: the chat screen skips that call while the activity is changing configuration.
 
 Inside the background run, [`RecommendationFlow`](src/shopai/flow.py) routes the request:
 

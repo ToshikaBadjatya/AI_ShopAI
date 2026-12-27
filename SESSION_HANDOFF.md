@@ -4,7 +4,7 @@ Updated: 2026-12-28
 ## State now
 - Branch `main`, uncommitted. Nothing from the controller or streaming work has been committed.
 - Uncommitted: the controller work, the SSE streaming work (server and Android) and this session's one-file Android edit (full list under *Files changed*).
-- Tests: `SUPABASE_URL=x SUPABASE_ANON_KEY=x uv run pytest` gives 304 passed, 1 skipped (the Context Builder tests, which wait for that tool).
+- Tests: `SUPABASE_URL=x SUPABASE_ANON_KEY=x uv run pytest` gives 307 passed, 1 skipped (the Context Builder tests, which wait for that tool).
 - The Android Kotlin compiles after a clean build (`./gradlew clean`, then `compileDebugKotlin`, both offline). A stray `x` at the end of [PlanStreamClient.kt](src/shopai/mobile/app/src/main/java/com/shopai/android/data/api/PlanStreamClient.kt) had broken it; it was already removed when I looked.
 
 ## Tasks completed
@@ -24,6 +24,7 @@ Updated: 2026-12-28
   - Stop button: `POST /stop`, the run ends at its next step, `done` is `cancelled`.
   - Leaving the chat screen: `clearCurrentTask()` calls `DELETE /task/{id}`, which stops the run and clears its ledger.
 - Removed the app's repeated GET polling of `/status`: `planByPolling`, `pollUntilDone`, their constants and the unused Retrofit `planRegularOutfit`, `planOccasionalOutfit` and `planStatus`. The run stays on the server; the 15 second heartbeat is the liveness signal, and `PlanStreamClient` now has a 45 second read timeout, so a connection silent for three heartbeats counts as dropped and is resumed. The server's `/status` endpoint is untouched.
+- Clarification agent: thinking switched off. [llm.py](src/shopai/llm.py) `llm_for` takes `thinking` (False sends `reasoning_effort="none"`) and `quick_llm()` returns the default model that way; [crew.py](src/shopai/crew.py) `clarification_agent` uses it. Other agents are unchanged. Tests: [tests/test_llm_thinking.py](tests/test_llm_thinking.py), and `test_clarification_agent_shares_the_default_model` became `..._uses_the_default_model_with_thinking_off`.
 - Fixed in [ChatScreen.kt](src/shopai/mobile/app/src/main/java/com/shopai/android/screens/ChatScreen.kt): `onDispose` called `onLeave()` (so `clearCurrentTask`) on every disposal, including a rotation or other configuration change. That killed a run the user had not left. It now skips `onLeave()` when `activity.isChangingConfigurations` is true, using a small `findActivity()` helper.
 
 ## Verification steps
@@ -38,6 +39,7 @@ Updated: 2026-12-28
 | `./gradlew clean` then `compileDebugKotlin --offline` | BUILD SUCCESSFUL, so the ChatScreen change compiles |
 
 **Not checked:**
+- That the gateway or Ollama Qwen3 honours `reasoning_effort="none"`: time one clarification call on the live server. If it still thinks, send the provider's own switch (Ollama `think: false`).
 - The ChatScreen change on a device or emulator (rotate during a plan, then leave with back). It compiles only; `assembleDebug` was not run.
 - A full streamed plan on the live server (only the guardrail rejection path was run), and the controller on a real model (design and judge tasks).
 - A stop during a controller run on the server.
@@ -54,12 +56,14 @@ Updated: 2026-12-28
 - [src/shopai/api/app.py](src/shopai/api/app.py), [src/shopai/runs.py](src/shopai/runs.py): the event log and SSE endpoints
 - [src/shopai/mobile/app/src/main/java/com/shopai/android/viewmodel/ChatViewModel.kt](src/shopai/mobile/app/src/main/java/com/shopai/android/viewmodel/ChatViewModel.kt) (polling removed), [ShopAIApiService.kt](src/shopai/mobile/app/src/main/java/com/shopai/android/data/api/ShopAIApiService.kt) (plan POST and status methods removed), [PlanStreamClient.kt](src/shopai/mobile/app/src/main/java/com/shopai/android/data/api/PlanStreamClient.kt) (45 second read timeout), [NavGraph.kt](src/shopai/mobile/app/src/main/java/com/shopai/android/navigation/NavGraph.kt), [ChatItem.kt](src/shopai/mobile/app/src/main/java/com/shopai/android/data/model/ChatItem.kt), [Models.kt](src/shopai/mobile/app/src/main/java/com/shopai/android/data/model/Models.kt), [PlanningItem.kt](src/shopai/mobile/app/src/main/java/com/shopai/android/reusables/chat/PlanningItem.kt): streaming, plan checklist, close and resume
 - [src/shopai/mobile/app/src/main/java/com/shopai/android/screens/ChatScreen.kt](src/shopai/mobile/app/src/main/java/com/shopai/android/screens/ChatScreen.kt): `onDispose` no longer calls `onLeave()` on a configuration change (this session)
+- [src/shopai/llm.py](src/shopai/llm.py), [src/shopai/crew.py](src/shopai/crew.py), [tests/test_clarification_agent.py](tests/test_clarification_agent.py), new [tests/test_llm_thinking.py](tests/test_llm_thinking.py): clarifier thinking off
 - Also modified, from the controller work: crew.py, flow.py, controller.py, memory/scenario_memory.py, ARCHITECTURE.md, Implementation.md, build.gradle.kts, test_controller.py, test_task_register.py
 
 ## Decisions made
 **By you**
 - The controller design decisions from the last handoff stand (Recommendation agent as controller, fixed agents in free order, Context Builder left for later).
 - Fix the `onDispose` to `clearCurrentTask` path (this session).
+- Switch off thinking for the clarification agent (read "classifier agent" as that one).
 
 **My calls**
 - I read "scenario 1" as a rotation or configuration change being treated as leaving the chat, and guarded only that case. Leaving by back still stops the run and clears the ledger, as designed.
@@ -75,4 +79,4 @@ Updated: 2026-12-28
 Check on an emulator: start a plan, rotate the device (the run must continue), then press back (the run must stop).
 
 ## Running processes
-The API on port 8000 (pid 9761), started this session with `./init.sh start`. Stop it with `./init.sh stop`. Port 8001 may still be held by an older ShopAI copy.
+The API on port 8000 (pid 14745), started this session with `./init.sh start`. Stop it with `./init.sh stop`. Port 8001 may still be held by an older ShopAI copy.

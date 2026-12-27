@@ -25,13 +25,22 @@ def default_llm() -> LLM:
     return llm_for(os.environ.get("MODEL", DEFAULT_MODEL))
 
 
+def quick_llm() -> LLM:
+    """The default model with its thinking pass off, for short judgement work."""
+    return llm_for(os.environ.get("MODEL", DEFAULT_MODEL), thinking=False)
+
+
 @lru_cache(maxsize=8)
-def llm_for(model: str) -> LLM:
+def llm_for(model: str, thinking: bool = True) -> LLM:
     """An LLM pinned to one gateway model, for an agent whose work suits a
     different one than the crew's default.
 
     Cached per model id, so two agents naming the same model share a client
     rather than opening one each.
+
+    thinking=False asks the model to answer without its reasoning pass
+    (reasoning_effort "none"), for short judgement work where the wait is
+    not worth it. True leaves the model's own behaviour untouched.
     """
     return LLM(
         # provider pins the OpenAI-compatible client, so any gateway model id works
@@ -40,6 +49,7 @@ def llm_for(model: str) -> LLM:
         model=_gateway_model(model),
         base_url=os.environ.get("LLM_BASE_URL", DEFAULT_BASE_URL),
         api_key=os.environ.get("LLM_API_KEY", "ollama"),
+        reasoning_effort=None if thinking else "none",
     )
 
 
