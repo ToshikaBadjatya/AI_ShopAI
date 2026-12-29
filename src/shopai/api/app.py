@@ -46,6 +46,7 @@ from shopai.memory.user_memory import user_id_from_token
 from shopai.progress import STARTING
 from shopai.runs import RunCancelled, runs
 from shopai.telemetry import setup_telemetry
+from shopai.tools.registry import ensure_tool_catalog
 from shopai.api.request_logging import RequestLoggingMiddleware
 
 # planId -> {recommendation, inputs, userToken, validation}
@@ -369,6 +370,7 @@ async def _plan(request: PlanRequest, http: Optional[Request] = None):
     """
     token = request.userToken or ""
     run_id = request.runId or str(uuid.uuid4())
+    ensure_tool_catalog()
     stream = http is not None and _wants_stream(http)
 
     verdict, rejection = await _guard(request.prompt)

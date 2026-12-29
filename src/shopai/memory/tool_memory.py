@@ -73,7 +73,10 @@ class ToolMemory(Memory):
 
     # ------------------------------------------------------------ catalog
 
-    def register(self, tool_name: str, description: str, when_to_use: str = "") -> dict:
+    def register(
+        self, tool_name: str, description: str, when_to_use: str = "",
+        agents: list[str] | None = None,
+    ) -> dict:
         """Index one tool so it can be found by search.
 
         `when_to_use` is folded into the embedded text alongside the
@@ -84,15 +87,17 @@ class ToolMemory(Memory):
         if when_to_use:
             text += f" Use this when: {when_to_use}"
 
-        return _client().add(
-            text,
-            metadata={
-                "name": tool_name,
-                "description": description,
-                "when_to_use": when_to_use,
-            },
-            **CATALOG_SCOPE,
-        )
+        metadata = {
+            "name": tool_name,
+            "description": description,
+            "when_to_use": when_to_use,
+        }
+        # Kept in the metadata only, never in the embedded text, so adding it
+        # does not change what a query matches.
+        if agents is not None:
+            metadata["agents"] = agents
+
+        return _client().add(text, metadata=metadata, **CATALOG_SCOPE)
 
     def search(self, query: str, k: int = 5) -> list[str]:
         """The names of the `k` tools whose descriptions best match `query`."""

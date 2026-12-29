@@ -14,8 +14,9 @@ def _inline_runs():
     """Run the background job inside the request, so the patches still apply
     and a status poll right after the POST sees how it ended."""
     runs.clear()
-    with patch("shopai.api.app._spawn", side_effect=lambda job: job()):
-        yield
+    with patch("shopai.api.app._spawn", side_effect=lambda job: job()), \
+         patch("shopai.api.app.ensure_tool_catalog") as ensure:
+        yield ensure
     runs.clear()
 
 
@@ -366,3 +367,9 @@ def test_sending_the_run_id_back_continues_the_same_conversation():
     again = _post("/outfit/plan/regular", runId=first).json()["runId"]
 
     assert again == first
+
+
+def test_a_plan_request_makes_sure_the_tool_catalog_is_syncing(_inline_runs):
+    _post("/outfit/plan/regular")
+
+    _inline_runs.assert_called()

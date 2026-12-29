@@ -29,7 +29,8 @@ QUESTION = {
 def _inline_runs():
     runs.clear()
     memory.scenario.delete("run-s")
-    with patch("shopai.api.app._spawn", side_effect=lambda job: job()):
+    with patch("shopai.api.app._spawn", side_effect=lambda job: job()), \
+         patch("shopai.api.app.ensure_tool_catalog"):
         yield
     runs.clear()
     memory.scenario.delete("run-s")

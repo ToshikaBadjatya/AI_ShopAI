@@ -125,3 +125,15 @@ def test_clear_wipes_the_catalog_scope(monkeypatch):
         ToolMemory().clear()
 
     mock_client.delete_all.assert_called_once_with(**CATALOG_SCOPE)
+
+
+def test_register_with_agents_adds_them_to_the_metadata_only(monkeypatch):
+    monkeypatch.setenv("MEM0_API_KEY", "test-key")
+    mock_client = MagicMock()
+
+    with patch("shopai.memory.tool_memory.MemoryClient", return_value=mock_client):
+        ToolMemory().register("outfit_visualizer", "Draws an outfit.", agents=["visualize_agent"])
+
+    text = mock_client.add.call_args.args[0]
+    assert text == "outfit_visualizer: Draws an outfit."
+    assert mock_client.add.call_args.kwargs["metadata"]["agents"] == ["visualize_agent"]

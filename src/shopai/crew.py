@@ -27,6 +27,7 @@ from shopai.flow import RecommendationFlow
 from shopai.runs import RunCancelled
 from shopai.scenario import DEFAULT_FINAL_OUTPUT_SHAPE as DEFAULT_SHAPE, StepVerdict, ensure_scenario
 from shopai.tools.clarification_tools import clarification_context_tools
+from shopai.tools.registry import select_tools
 from shopai.tools.outfit_scraper_tool import OutfitScraperTool
 from shopai.tools.task_ledger_tools import task_ledger_tools
 from shopai.tools.task_register_tool import task_register_tools
@@ -236,17 +237,24 @@ class Shopai():
             verbose=True,
         )
 
-    def clarification_agent(self, run_id: str = "", access_token: str = "") -> Agent:
+    def clarification_agent(
+        self, run_id: str = "", access_token: str = "", tool_names: list[str] | None = None
+    ) -> Agent:
         """Judges which categories the shopper stated, using read-only context tools.
 
         Not a manager, so CrewAI lets it hold tools. No delegation: it has no
-        one to hand work to.
+        one to hand work to. `tool_names` limits it to those tools, so the
+        prompt carries only their descriptions; None keeps all three.
         """
+        tools = clarification_context_tools(run_id, access_token)
+        if tool_names is not None:
+            tools = [tool for tool in tools if tool.name in tool_names]
+
         return Agent(
             # Short judgement work: answer without the thinking pass.
             llm=quick_llm(),
             config=self.agents_config['clarification_agent'],  # type: ignore[index]
-            tools=clarification_context_tools(run_id, access_token),
+            tools=tools,
             allow_delegation=False,
             # Bounded so the fallback fires well inside the app's 120 s read
             # timeout; an unbounded clarifier would outlive the request.
@@ -307,6 +315,20 @@ class Shopai():
         """
         return validate_request(prompt)
 
+    def _clarifier_tool_names(self, prompt: str) -> list[str] | None:
+        """The clarifier's tools for this message: history always, plus the best match.
+
+        None means "all of them" - a selection that fails must not cost the
+        shopper their question, so it never turns into the keyword fallback.
+        """
+        try:
+            chosen = select_tools(
+                "clarification_agent", prompt, k=2, pin=("get_conversation_history",)
+            )
+        except Exception:
+            return None
+        return [tool.name for tool in chosen]
+
     def run_clarification(
         self, prompt: str, user_text: str, run_id: str = "", access_token: str = "",
         step_callback: Callable[[Any], None] | None = None,
@@ -324,7 +346,9 @@ class Shopai():
             return {**keyword, "question": "", "source": "keyword"}
 
         try:
-            agent = self.clarification_agent(run_id, access_token)
+            agent = self.clarification_agent(
+                run_id, access_token, tool_names=self._clarifier_tool_names(prompt)
+            )
             task = Task(
                 config=self.tasks_config['clarification_task'],  # type: ignore[index]
                 agent=agent,
