@@ -1,3 +1,4 @@
+import pytest
 import json
 from unittest.mock import patch
 
@@ -26,6 +27,7 @@ def test_cool_is_not_reported_as_a_colour():
     assert out["words"][0]["exact"] == []
 
 
+@pytest.mark.skip(reason="Supabase transcript disabled until it is reimplemented")
 def test_history_returns_user_turns_only_for_the_bound_run():
     with patch("shopai.tools.clarification_tools.memory") as mem:
         mem.conversation.user_text.return_value = "I need a dress\nfor a wedding"

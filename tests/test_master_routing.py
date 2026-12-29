@@ -1,3 +1,4 @@
+import pytest
 from unittest.mock import MagicMock, patch
 
 from shopai.clarity import score_request
@@ -59,6 +60,7 @@ def test_a_medium_request_also_asks_instead_of_running_the_crew():
     assert result["clarity"]["tier"] == "medium"
 
 
+@pytest.mark.skip(reason="Supabase transcript disabled until it is reimplemented")
 def test_scoring_reads_the_accumulated_run_text_not_just_this_turn():
     """Turn two of a run is scored against everything the user has said."""
     result, _ = _run(
@@ -68,6 +70,7 @@ def test_scoring_reads_the_accumulated_run_text_not_just_this_turn():
     assert result["clarity"]["tier"] == "high"
 
 
+@pytest.mark.skip(reason="Supabase transcript disabled until it is reimplemented")
 def test_conversation_text_reaches_the_crew_inputs():
     """The master's task needs the accumulated text to hand to the
     clarification agent's tool via delegation - not just this turn's prompt."""
@@ -88,6 +91,7 @@ def test_run_id_still_reaches_the_crew_inputs():
     assert inputs["run_id"]
 
 
+@pytest.mark.skip(reason="Supabase transcript disabled until it is reimplemented")
 def test_writes_the_user_turn_to_the_transcript():
     crew = MagicMock()
     crew.kickoff.return_value = "{}"
@@ -103,6 +107,7 @@ def test_writes_the_user_turn_to_the_transcript():
     mem.conversation.append.assert_any_call("run-1", "user", "wedding guest dress", access_token="tok")
 
 
+@pytest.mark.skip(reason="Supabase transcript disabled until it is reimplemented")
 def test_the_user_turn_is_written_before_scoring_reads_it():
     """Scoring must see this message, not just prior turns - the write has to
     happen before the read that feeds score_request()."""
@@ -125,6 +130,7 @@ def test_the_user_turn_is_written_before_scoring_reads_it():
     assert "user_text" in call_order
 
 
+@pytest.mark.skip(reason="Supabase transcript disabled until it is reimplemented")
 def test_a_question_is_recorded_as_the_agent_turn_without_running_the_crew():
     crew = MagicMock()
     shopai = Shopai()
@@ -142,6 +148,7 @@ def test_a_question_is_recorded_as_the_agent_turn_without_running_the_crew():
     )
 
 
+@pytest.mark.skip(reason="Supabase transcript disabled until it is reimplemented")
 def test_writes_the_agent_summary_turn_after_the_crew_runs():
     crew = MagicMock()
     crew.kickoff.return_value = "not json, just prose for the user"

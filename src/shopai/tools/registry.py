@@ -210,14 +210,32 @@ def sync_tool_registry() -> None:
         memory.tool.register(tool.name, tool.description, tool.when_to_use, agents=tool.agents)
 
 
+def sync_missing_tools() -> list[str]:
+    """Add the registry's tools that the catalog index does not have yet.
+
+    Unlike sync_tool_registry this never clears, so a catalog that is already
+    complete is left alone and one that fails partway is never emptied. Returns
+    the names it added. Changed descriptions are not refreshed: run
+    sync_tool_registry for that.
+    """
+    have = set(memory.tool.names())
+    added = []
+    for tool in TOOL_REGISTRY:
+        if tool.name not in have:
+            memory.tool.register(tool.name, tool.description, tool.when_to_use, agents=tool.agents)
+            added.append(tool.name)
+    return added
+
+
 # ---------------------------------------------------------------------------
 # Choosing an agent's tools for one request
 # ---------------------------------------------------------------------------
 #
-# The catalog is synced into Mem0 once per process, off the first request, in
-# the background: Mem0 runs a model on every add, so a blocking sync would make
-# the first shopper wait. Until it is ready - or if it fails - selection ranks
-# the same pool with a keyword match, so it works the same way without Mem0.
+# Tools missing from the Mem0 catalog are added once per process, off the first
+# request, in the background; a complete catalog is left untouched. Mem0 runs a
+# model on every add, so a blocking sync would make the first shopper wait.
+# Until it is ready - or if it fails - selection ranks the same pool with a
+# keyword match, so it works the same way without Mem0.
 
 _state_lock = threading.Lock()
 _state = {"started": False, "ready": False}
@@ -231,7 +249,7 @@ def _reset_catalog_state() -> None:
 
 def _sync_in_background() -> None:
     try:
-        sync_tool_registry()
+        sync_missing_tools()
     except Exception:
         # Stay on the keyword match. Tried once per process.
         return

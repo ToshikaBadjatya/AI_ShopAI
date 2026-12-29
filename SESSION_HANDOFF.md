@@ -1,71 +1,73 @@
 # Session handoff
-Updated: 2026-12-28
+Updated: 2026-12-30
 
 ## State now
-- Branch `main`. The controller, streaming and clarifier work from earlier sessions is committed (latest commit `077fe5a`).
-- Uncommitted: the conversation table work only (see *Files changed*).
-- Tests: `SUPABASE_URL=x SUPABASE_ANON_KEY=x uv run pytest` gives 311 passed, 1 skipped (the Context Builder tests).
-- Migration 0003 is applied to Supabase.
+- Branch `main`, last commit `3783825`. Nothing is committed from this session.
+- Uncommitted: the files under *Files changed*, plus the new migration `0004_drop_conversations.sql` (untracked).
+- Tests: `SUPABASE_URL=x SUPABASE_ANON_KEY=x uv run pytest` gives 322 passed, 14 skipped, 0 failed (last run before the doc edits).
+- Supabase: `user_memory` was rebuilt; `conversations` and `conversation` do not exist. Mem0 tool catalog holds all 14 tools.
 
 ## Tasks completed
-**Conversation table, one row per conversation (Feature_List P22)**
-- New table `public.conversations`: `conversation_id` (the plan call's UUID), `user_id`, `messages` (jsonb array of `{sender, message, created_at}`), timestamps. Row level security on, four policies on `auth.uid() = user_id`.
-- New database function `append_conversation_message(p_conversation_id, p_sender, p_message)`: `security invoker`, creates the row on the first turn and appends atomically after that. `user_id` comes from `auth.uid()`, so another user's id cannot be written to.
-- `ConversationMemory.append` calls the function; `history` reads the row and returns the same list of turns as before, so `user_text`, `_run_text` and the clarifier's history tool did not change.
-- Migration 0003 copies the old rows, checks the count, then drops `public.conversation`, in one transaction.
-- A plan call without `runId` starts a new conversation (already the behaviour); sending the `runId` back continues it. Tests added for `regular` and `occasional`.
-- Python names `conversation_id` in the memory layer only. The API's `runId`, the internal `run_id` and Mem0's `run_id` scope key are unchanged, so the Android app is untouched.
-- A logging change for failed transcript writes was built, then removed at your request. `_append_turn` and `_run_text` swallow errors silently again.
+- **Clarifier delay evaluated.** One request took 69.4s. The log has no timings inside the run, so the split is inferred: a cold local model (about 8s to load), several slow local LLM calls (`max_iter=4`), then Supabase and Mem0 calls around it. The 15s PostHog timeout is Mem0 telemetry and probably does not block.
+- **Context evaluation written** (chat only): what the controller needs from the conversation and the user, and the gaps. Findings: the saved profile never reaches the controller (`profile` is always `{}`), and budget, location and gender have no source.
+- **Mem0 isolation reviewed** (chat only). Mem0 holds no user data today. Before writing any, verify the JWT: `user_id_from_token` does not check the signature.
+- **Supabase transcript switched off (P22, now `stub`).** Commented out, not deleted: `ConversationMemory.append/history/user_text` and `_supabase`, `Shopai._append_turn` and `_run_text` (each message is scored alone), and the body of `GetConversationHistoryTool` (returns empty text). 13 tests of that behaviour are skipped with a reason, and `tests/test_conversation_sql.py` is skipped as a whole.
+- **`user_memory` rebuilt** by running migration 0001 on the linked project. The rows it held are gone.
+- **Mem0 tool catalog:** `ToolMemory.names()` and `sync_missing_tools()` added. The background sync now only adds missing tools and never clears. The empty catalog was refilled once (14 tools, no duplicates).
+- **`./init.sh check` checks Mem0:** reports whether all registry tools are indexed. Warning only, never a failure.
+- **Lock for the catalog sync** recorded as to be decided: [Implementation.md](Implementation.md) ("To be decided") and `G11` in Feature_List.json. Not implemented.
 
 ## Verification steps
 | Check | Result |
 |---|---|
-| Full suite | 311 passed, 1 skipped |
-| `tests/test_conversation_sql.py`, `tests/test_api_plan.py` (new cases) | pass; the four rewritten conversation tests failed before the code change |
-| Live: two plan calls without `runId` | two different run ids |
-| Live: reply sent with the first `runId` | same run id; the reply was scored on that message alone (no user token, so nothing was stored) |
-| `supabase migration list` | 0001, 0002, 0003 on both sides |
-| Probe with the anon key | `conversations` 200 `[]`; old `conversation` 404; function refused with a row level security error (401) |
-| Server restarted through `./init.sh` after the migration | smoke test passed |
+| Full suite | 322 passed, 14 skipped |
+| `./init.sh check` after the Mem0 sync | `ok Mem0 tool catalog has all 14 tools` |
+| Mem0 catalog read directly | 14 entries, 14 distinct |
+| Anon-key request to `user_memory` | 200 `[]` (was 404); RLS on, four policies, trigger present, 16 columns |
 
 **Not checked:**
-- A signed-in write from the app: one `conversations` row per chat with user and agent turns in order, and a second request scored on both user turns.
-- That the backfilled count matches. The migration checks it inside the transaction, but I did not query the counts.
-- A second user sending the first user's `runId` (should write nothing).
-- An expired token. The write failure is swallowed and not logged, so clarification would silently score the latest message alone.
+- A signed-in profile write and read through the app after the table rebuild.
+- That the running server still works with the commented-out transcript code. It reloaded on file changes, but I sent it no plan request.
+- Behaviour when the server's first-request sync overlaps a script run (the double-add risk behind G11).
+- Whether `0004_drop_conversations.sql` is recorded as applied: `supabase migration list` shows it pending, yet both conversation tables are already missing.
 - Items from earlier handoffs: ChatScreen rotation on a device, a full streamed plan on a real model, Arize traces.
 
 ## Files changed
-**New**
-- [supabase/migrations/0003_conversations.sql](supabase/migrations/0003_conversations.sql): table, policies, append function, backfill, drop of the old table
-
-**Modified**
-- [src/shopai/memory/conversation_memory.py](src/shopai/memory/conversation_memory.py): `CONVERSATION_TABLE` is `conversations`; `append` uses the RPC; `history` reads the row; parameters named `conversation_id`
-- [tests/test_conversation_sql.py](tests/test_conversation_sql.py): rewritten for the new shape
-- [tests/test_api_plan.py](tests/test_api_plan.py): new-vs-continue tests
-- [ARCHITECTURE.md](ARCHITECTURE.md): the Conversation row
-- [Feature_List.json](Feature_List.json): P22 added, status `built`
+- [src/shopai/memory/conversation_memory.py](src/shopai/memory/conversation_memory.py): Supabase transcript code commented out
+- [src/shopai/crew.py](src/shopai/crew.py): `_append_turn` and `_run_text` commented out
+- [src/shopai/tools/clarification_tools.py](src/shopai/tools/clarification_tools.py): history tool returns empty text
+- [src/shopai/memory/tool_memory.py](src/shopai/memory/tool_memory.py): `names()`
+- [src/shopai/tools/registry.py](src/shopai/tools/registry.py): `sync_missing_tools()`, used by the background sync
+- [init.sh](init.sh): Mem0 catalog check
+- [supabase/migrations/0004_drop_conversations.sql](supabase/migrations/0004_drop_conversations.sql): drops the conversation tables and function (new)
+- [tests/test_registry.py](tests/test_registry.py), [tests/test_tool_memory.py](tests/test_tool_memory.py): tests for the new sync and `names()`
+- [tests/test_conversation_sql.py](tests/test_conversation_sql.py), [tests/test_master_routing.py](tests/test_master_routing.py), [tests/test_clarification_tools.py](tests/test_clarification_tools.py): tests of the disabled transcript skipped
+- [Feature_List.json](Feature_List.json): P22 set to `stub`; `G11` added
+- [Implementation.md](Implementation.md): "To be decided" section added
+- [ARCHITECTURE.md](ARCHITECTURE.md): memory table, Context Builder note and diagram label updated
 
 ## Decisions made
 **By you**
-- One row per conversation, all messages in a jsonb array.
-- A new conversation unless the `runId` is sent back.
-- Rename to `conversation_id` in the table and memory layer only.
-- Drop the old `conversation` table once the copy is checked.
-- Remove the failed-write logging for now.
+- Comment out the transcript functions now; you will reimplement them.
+- You drop the Supabase tables yourself; I only wrote migration 0004.
+- Lock for the Mem0 sync: not now, recorded as to be decided.
+- Add the Mem0 check to `init.sh`, warning only.
 
 **My calls**
-- The append is a database function, not a read then write from Python, so two writes cannot overwrite each other.
-- `security invoker`, so row level security protects the function too.
-- I could not apply the migration myself (the server holds no privileged key); you applied it.
+- The Mem0 catalog was refilled with `sync_missing_tools()`, not a clear and re-add, so it was never empty for long.
+- `user_memory` was rebuilt by running 0001 alone with `supabase db query --linked -f`, so the pending 0004 was not pushed.
+- I assumed "the user table" meant `user_memory`.
+- P22 is `stub`, not `built`: the code exists but is disabled.
 
 ## Open questions
-1. Should failed transcript writes be logged? Without it, an expired token or a table problem is invisible. The version I removed logged the conversation id and error type, never the token or the message.
-2. [Implementation.md](Implementation.md) still describes the streaming work, which is committed. Replace it with the conversation work, or with "Nothing in progress"?
-3. The design spec for this change is not written (`docs/superpowers/specs/`).
+1. Is `0004_drop_conversations.sql` meant to be applied? Both tables are already gone, and the CLI lists 0004 as pending.
+2. Should the Mem0 sync get a lock (G11)? What settle time and lock location?
+3. Where should the Context Builder get gender, budget and location, and should the saved profile be passed into the controller?
+4. Can the `user_memory` rows be restored from a Supabase backup?
+5. [Implementation.md](Implementation.md) still describes the streaming work as in progress, with unticked steps. Is that accurate?
 
 ## Next step
-Send a chat from the signed-in app, then run in the SQL editor: `select conversation_id, jsonb_array_length(messages) as turns, updated_at from public.conversations order by updated_at desc limit 5;`. If the row is missing, the app is probably not sending a valid `userToken`. Then move P22 to `verified`.
+Send one plan request through the running API and one signed-in profile write, to confirm the app works with the transcript off and the rebuilt `user_memory`.
 
 ## Running processes
-The API on port 8000 (pid 20656), started this session with `./init.sh start`. Stop it with `./init.sh stop`.
+The API on port 8000, pid 24205, answering. I did not start it this session; `./init.sh status` reports it as running. Stop it with `./init.sh stop` if init.sh started it.

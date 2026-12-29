@@ -7,7 +7,7 @@ import yaml
 
 from shopai.tools import registry
 from shopai.tools.registry import (
-    TOOL_REGISTRY, Tool, ensure_tool_catalog, select_tools, sync_tool_registry, tool_search, tools_for,
+    TOOL_REGISTRY, Tool, ensure_tool_catalog, select_tools, sync_missing_tools, sync_tool_registry, tool_search, tools_for,
 )
 from shopai.tools.weather_tool import WeatherByLocationInput, WeatherByLocationTool
 
@@ -82,6 +82,37 @@ def test_sync_clears_then_registers_every_tool():
     mock_memory.tool.register.assert_any_call(
         weather.name, weather.description, weather.when_to_use, agents=weather.agents
     )
+
+
+def test_sync_missing_adds_only_the_tools_mem0_does_not_have():
+    have = [t.name for t in TOOL_REGISTRY if t.name != "weather_by_location"]
+    with patch("shopai.tools.registry.memory") as mock_memory:
+        mock_memory.tool.names.return_value = have
+        added = sync_missing_tools()
+
+    assert added == ["weather_by_location"]
+    mock_memory.tool.clear.assert_not_called()
+    mock_memory.tool.register.assert_called_once()
+    assert mock_memory.tool.register.call_args.args[0] == "weather_by_location"
+
+
+def test_sync_missing_does_nothing_when_the_catalog_is_complete():
+    with patch("shopai.tools.registry.memory") as mock_memory:
+        mock_memory.tool.names.return_value = [t.name for t in TOOL_REGISTRY]
+        added = sync_missing_tools()
+
+    assert added == []
+    mock_memory.tool.clear.assert_not_called()
+    mock_memory.tool.register.assert_not_called()
+
+
+def test_sync_missing_registers_every_tool_when_the_catalog_is_empty():
+    with patch("shopai.tools.registry.memory") as mock_memory:
+        mock_memory.tool.names.return_value = []
+        added = sync_missing_tools()
+
+    assert added == [t.name for t in TOOL_REGISTRY]
+    assert mock_memory.tool.register.call_count == len(TOOL_REGISTRY)
 
 
 # ---------------------------------------------------------------------------
@@ -193,7 +224,7 @@ def test_a_slow_mem0_is_abandoned_after_the_deadline(monkeypatch):
 
 
 def test_ensure_tool_catalog_syncs_once_in_the_background_and_marks_ready():
-    with patch("shopai.tools.registry.sync_tool_registry") as sync:
+    with patch("shopai.tools.registry.sync_missing_tools") as sync:
         threads = [ensure_tool_catalog() for _ in range(5)]
         for thread in threads:
             if thread is not None:
@@ -204,7 +235,7 @@ def test_ensure_tool_catalog_syncs_once_in_the_background_and_marks_ready():
 
 
 def test_ensure_tool_catalog_returns_without_waiting_for_the_sync():
-    with patch("shopai.tools.registry.sync_tool_registry", side_effect=lambda: time.sleep(0.5)):
+    with patch("shopai.tools.registry.sync_missing_tools", side_effect=lambda: time.sleep(0.5)):
         started = time.monotonic()
         thread = ensure_tool_catalog()
         elapsed = time.monotonic() - started
@@ -214,7 +245,7 @@ def test_ensure_tool_catalog_returns_without_waiting_for_the_sync():
 
 
 def test_a_failed_sync_is_not_ready_and_is_not_retried():
-    with patch("shopai.tools.registry.sync_tool_registry", side_effect=RuntimeError("no key")) as sync:
+    with patch("shopai.tools.registry.sync_missing_tools", side_effect=RuntimeError("no key")) as sync:
         first = ensure_tool_catalog()
         first.join(timeout=2)
         assert ensure_tool_catalog() is None

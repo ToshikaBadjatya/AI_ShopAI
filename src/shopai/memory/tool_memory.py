@@ -99,6 +99,15 @@ class ToolMemory(Memory):
 
         return _client().add(text, metadata=metadata, **CATALOG_SCOPE)
 
+    def names(self) -> list[str]:
+        """The names of every tool in the catalog, without duplicates."""
+        found: list[str] = []
+        for entry in _entries(_client().get_all(filters=CATALOG_SCOPE)):
+            tool_name = entry.get("metadata", {}).get("name")
+            if tool_name and tool_name not in found:
+                found.append(tool_name)
+        return found
+
     def search(self, query: str, k: int = 5) -> list[str]:
         """The names of the `k` tools whose descriptions best match `query`."""
         result = _client().search(query, filters=CATALOG_SCOPE, top_k=k)

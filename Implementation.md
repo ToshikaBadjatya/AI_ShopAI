@@ -42,3 +42,10 @@ My calls, open to correction:
 
 ## Links
 - Approved plan: `/Users/toshikabadjatya/.claude/plans/we-ll-be-building-the-gleaming-fountain-of-99bde07a-ceea-4e81-9d22-2035424050b5.md`
+
+## To be decided
+Not started. Decision pending: **lock the Mem0 tool-catalog sync so it never adds a tool twice.**
+- Problem: `sync_missing_tools()` (registry.py) reads the catalog with `memory.tool.names()`, then adds what is missing. Mem0 takes about 2 minutes to show new entries, so a second caller (another process, `init.sh`, a script) can see them as still missing and add them again.
+- Idea: hold a thread lock and a file lock (`fcntl.flock` on a lock file in the temp directory) around the sync, and keep them until Mem0 lists the tools just added or a settle timeout (about 3 minutes) runs out. Release on error.
+- Open choices: lock file location; settle timeout; whether `init.sh check` should also report duplicates; whether to dedupe existing duplicates in Mem0.
+- Tests to write first: two overlapping syncs add each tool once; the sync waits until Mem0 shows what it added; no wait when nothing was added; the lock is released after a failure.

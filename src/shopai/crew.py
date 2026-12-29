@@ -552,17 +552,20 @@ class Shopai():
     def _run_text(self, run_id: str, prompt: str, access_token: str) -> str:
         """Every user turn of the run, which is what clarity is scored on -
         how a vague request climbs low -> medium -> high as the user answers."""
-        if not access_token:
-            return prompt
-        try:
-            return memory.conversation.user_text(
-                run_id, access_token=access_token
-            ) or prompt
-        except Exception:
-            # A Supabase token is short-lived and the app does not refresh it
-            # yet, so an expired one here is routine. Scoring this message
-            # alone beats failing the request over a transcript read.
-            return prompt
+        # Supabase transcript disabled until it is reimplemented: each message
+        # is scored on its own.
+        # if not access_token:
+        #     return prompt
+        # try:
+        #     return memory.conversation.user_text(
+        #         run_id, access_token=access_token
+        #     ) or prompt
+        # except Exception:
+        #     # A Supabase token is short-lived and the app does not refresh it
+        #     # yet, so an expired one here is routine. Scoring this message
+        #     # alone beats failing the request over a transcript read.
+        #     return prompt
+        return prompt
 
     def _crew_inputs(
         self, prompt: str, profile: dict, run_id: str, user_text: str, clarity: dict
@@ -602,13 +605,15 @@ class Shopai():
         it must never cost the caller their plan. Recording the transcript is
         infrastructure for scoring and history, not the thing that was asked for.
         """
-        if not access_token or not message:
-            return
-
-        try:
-            memory.conversation.append(run_id, sender, message, access_token=access_token)
-        except Exception:
-            pass
+        # Supabase transcript disabled until it is reimplemented: nothing is recorded.
+        # if not access_token or not message:
+        #     return
+        #
+        # try:
+        #     memory.conversation.append(run_id, sender, message, access_token=access_token)
+        # except Exception:
+        #     pass
+        return
 
     def _parse_recommendation_crew_output(self, raw: str) -> dict:
         """The manager writes prose as often as JSON - keep whichever we get."""

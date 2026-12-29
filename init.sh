@@ -59,6 +59,30 @@ port_holder() {
   { lsof -nP -iTCP:"$PORT" -sTCP:LISTEN 2>/dev/null || true; } | awk 'NR>1 {print $2" "$1}' | sort -u
 }
 
+# Mem0 holds the tool catalog the agents search. Only when the key is set, ask
+# Mem0 which registry tools are indexed. Never a problem: all present is "ok",
+# anything else is a warning, and an unreachable Mem0 is skipped quietly.
+check_mem0_catalog() {
+  local key result
+  key="$(env_value MEM0_API_KEY)"
+  [[ -n "$key" ]] || return 0
+  result="$(MEM0_API_KEY="$key" uv run python -W ignore -c '
+import signal, sys
+signal.alarm(30)
+from shopai.memory.tool_memory import CATALOG_SCOPE, _client, _entries
+from shopai.tools.registry import TOOL_REGISTRY
+have = {e.get("metadata", {}).get("name") for e in _entries(_client().get_all(filters=CATALOG_SCOPE))}
+want = [t.name for t in TOOL_REGISTRY]
+missing = [n for n in want if n not in have]
+print("ok:%d" % len(want) if not missing else "missing:" + ", ".join(missing))
+' 2>/dev/null | tail -1)" || result=""
+  case "$result" in
+    ok:*)      ok "Mem0 tool catalog has all ${result#ok:} tools" ;;
+    missing:*) warn "Mem0 tool catalog is missing: ${result#missing:}" ;;
+    *)         warn "Mem0 did not answer; tool catalog not checked" ;;
+  esac
+}
+
 cmd_check() {
   local problems=0
   echo "Checking prerequisites"
@@ -77,6 +101,7 @@ cmd_check() {
       if [[ -n "$(env_value "$key")" ]]; then ok "$key set"
       else warn "$key empty (optional)"; fi
     done
+    check_mem0_catalog
   else
     fail ".env missing: create it in the repo root (see CLAUDE.md, Configuration)"
     problems=$((problems + 1))

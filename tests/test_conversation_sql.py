@@ -4,6 +4,8 @@ import pytest
 
 from shopai.memory.conversation_memory import ConversationMemory
 
+pytestmark = pytest.mark.skip(reason="Supabase transcript disabled until it is reimplemented")
+
 
 def _mock_supabase(messages=None, exists=True):
     """A client whose select returns one conversations row holding `messages`."""

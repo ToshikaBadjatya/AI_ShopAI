@@ -78,13 +78,15 @@ class GetConversationHistoryTool(BaseTool):
     access_token: str = ""
 
     def _run(self) -> str:
-        if not self.access_token or not self.run_id:
-            return json.dumps({"user_text": ""})
-        try:
-            text = memory.conversation.user_text(self.run_id, access_token=self.access_token)
-        except Exception:
-            text = ""
-        return json.dumps({"user_text": text})
+        # Supabase transcript disabled until it is reimplemented: no history to read.
+        # if not self.access_token or not self.run_id:
+        #     return json.dumps({"user_text": ""})
+        # try:
+        #     text = memory.conversation.user_text(self.run_id, access_token=self.access_token)
+        # except Exception:
+        #     text = ""
+        # return json.dumps({"user_text": text})
+        return json.dumps({"user_text": ""})
 
 
 class GetUserProfileTool(BaseTool):

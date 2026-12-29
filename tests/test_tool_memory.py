@@ -137,3 +137,20 @@ def test_register_with_agents_adds_them_to_the_metadata_only(monkeypatch):
     text = mock_client.add.call_args.args[0]
     assert text == "outfit_visualizer: Draws an outfit."
     assert mock_client.add.call_args.kwargs["metadata"]["agents"] == ["visualize_agent"]
+
+
+def test_names_lists_the_tools_in_the_catalog_without_duplicates(monkeypatch):
+    monkeypatch.setenv("MEM0_API_KEY", "test-key")
+    mock_client = MagicMock()
+    mock_client.get_all.return_value = {"results": [
+        {"metadata": {"name": "get_status"}},
+        {"metadata": {"name": "stop_task"}},
+        {"metadata": {"name": "get_status"}},
+        {"metadata": {}},
+    ]}
+
+    with patch("shopai.memory.tool_memory.MemoryClient", return_value=mock_client):
+        names = ToolMemory().names()
+
+    assert sorted(names) == ["get_status", "stop_task"]
+    mock_client.get_all.assert_called_once_with(filters=CATALOG_SCOPE)

@@ -18,7 +18,7 @@ flowchart LR
     Ctl -->|designs steps| Register[Task Register tool]
     Register --> ScenMem[(Scenario memory)]
     Ctl -.->|builds context| Context[Context Builder]
-    Context -.-> ConvMem[(Conversation memory)]
+    Context -.-> ConvMem[(Conversation memory - disabled)]
     Context -.-> UserMem[(User memory)]
 
     ScenMem -->|runs steps in series or parallel| Plan[Planning Agent]
@@ -144,10 +144,10 @@ On a clear request the Recommendation Controller (an agent with the `task_regist
 
 The controller's specialists today are the Planning, Recommendation, Marketplace, Review and Visualization agents. The controller adds a Marketplace step after the recommendation step only when the request is to buy, compare prices or check availability; a request for ideas leaves it out. The marketplace step hands back the same product JSON with prices and links checked, so its output becomes the run's result. The Wardrobe Agent is part of the design but not built, so the validator does not accept it yet. Adding it means defining the agent, its tools and tasks, and adding its name to `ALLOWED_AGENTS` in [scenario.py](src/shopai/scenario.py).
 
-The Context Builder tool from the target design is not built yet.
+The Context Builder tool from the target design is not built yet. Today the controller's inputs are filled in `_crew_inputs`: the profile is never passed in, so gender, height, body type and style take defaults, and budget (5000 INR) and location (India) are fixed.
 
 - The result is an outfit plan, a plain message (including a clarifying question) or an error.
-- Sending the same `runId` continues a conversation, so a vague request gets clearer over several turns.
+- Sending the same `runId` continues a conversation. The Supabase transcript is switched off for now, so each message is scored on its own and a vague request does not get clearer over several turns until it is reimplemented.
 - `POST /outfit/plan/{runId}/stop` cancels a run. Closing the stream does not.
 - `DELETE /task/{runId}` discards its task ledger when the user leaves the chat.
 
@@ -155,12 +155,12 @@ The Context Builder tool from the target design is not built yet.
 
 | Memory | Holds | Lifetime | Store |
 |---|---|---|---|
-| User | Profile, sizing, preferences, cultural context | Across sessions | Supabase (Postgres with row level security) |
-| Conversation | One row per conversation (`conversation_id`, `user_id`, all messages) and a Mem0 summary. A plan call without a `runId` starts a conversation; sending the id back continues it | Per conversation | Supabase and Mem0 |
+| User | Profile, sizing, preferences, cultural context (`user_memory`). The plan flow does not load it yet; only the clarifier's `get_user_profile` tool reads it | Across sessions | Supabase (Postgres with row level security) |
+| Conversation | Disabled until it is reimplemented. The Supabase `conversations` transcript code is commented out (migration 0004 drops the table; written, not applied). The Mem0 summary and compaction code remains, but nothing writes to it yet. Per-user data in Mem0 needs a verified `user_id` first (the JWT subject is not signature-checked) | Per conversation | None for now (Mem0 code kept) |
 | Task | The master's ledger of steps and statuses | Per run | In process |
 | Scenario | The controller's designed steps, criteria, verdicts and final output | Per run | In process |
 | Wardrobe | Items the user owns | Across sessions | To be decided |
-| Tool catalog | Searchable tool descriptions | Shared | Mem0 |
+| Tool catalog | Searchable tool descriptions. The server adds only the tools Mem0 lacks, once per process in the background, and never clears the catalog. Until Mem0 lists them, tool selection uses a keyword match. Locking the sync against double adds is to be decided (G11). `./init.sh check` reports missing tools | Shared | Mem0 |
 
 ## Technology
 
