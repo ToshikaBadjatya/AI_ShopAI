@@ -4,7 +4,7 @@ Updated: 2026-12-30
 ## State now
 - Branch `main`, last commit `3783825`. Nothing is committed from this session.
 - Uncommitted: the files under *Files changed*, plus the new migration `0004_drop_conversations.sql` (untracked).
-- Tests: `SUPABASE_URL=x SUPABASE_ANON_KEY=x uv run pytest` gives 322 passed, 14 skipped, 0 failed (last run before the doc edits).
+- Tests: `SUPABASE_URL=x SUPABASE_ANON_KEY=x uv run pytest` gives 348 passed, 14 skipped, 0 failed.
 - Supabase: `user_memory` was rebuilt; `conversations` and `conversation` do not exist. Mem0 tool catalog holds all 14 tools.
 
 ## Tasks completed
@@ -15,6 +15,7 @@ Updated: 2026-12-30
 - **`user_memory` rebuilt** by running migration 0001 on the linked project. The rows it held are gone.
 - **Mem0 tool catalog:** `ToolMemory.names()` and `sync_missing_tools()` added. The background sync now only adds missing tools and never clears. The empty catalog was refilled once (14 tools, no duplicates).
 - **`./init.sh check` checks Mem0:** reports whether all registry tools are indexed. Warning only, never a failure.
+- **manageMemories built (Feature_List P23).** `src/shopai/memory/manage_memories.py`, registered as `memory.memories`: `remember`, `recall`, `forget` per `user_id`. Hybrid matching and re-ranking by `last_updated`, as in Implementation.md. 52 tests against a fake Mem0 client, including identical (no change) and opposite-meaning (update) writes.
 - **Lock for the catalog sync** recorded as to be decided: [Implementation.md](Implementation.md) ("To be decided") and `G11` in Feature_List.json. Not implemented.
 
 ## Verification steps
@@ -23,9 +24,11 @@ Updated: 2026-12-30
 | Full suite | 322 passed, 14 skipped |
 | `./init.sh check` after the Mem0 sync | `ok Mem0 tool catalog has all 14 tools` |
 | Mem0 catalog read directly | 14 entries, 14 distinct |
+| `tests/test_manage_memories.py` | 52 passed (fake Mem0 client); live two-user isolation check passed |
 | Anon-key request to `user_memory` | 200 `[]` (was 404); RLS on, four policies, trigger present, 16 columns |
 
 **Not checked:**
+- manageMemories was checked live once with a throwaway user id (deleted, 0 left). Not checked: a rule for merging a paraphrase without merging a contradiction or a different item; the real `user_id` path.
 - A signed-in profile write and read through the app after the table rebuild.
 - That the running server still works with the commented-out transcript code. It reloaded on file changes, but I sent it no plan request.
 - Behaviour when the server's first-request sync overlaps a script run (the double-add risk behind G11).
@@ -42,7 +45,8 @@ Updated: 2026-12-30
 - [supabase/migrations/0004_drop_conversations.sql](supabase/migrations/0004_drop_conversations.sql): drops the conversation tables and function (new)
 - [tests/test_registry.py](tests/test_registry.py), [tests/test_tool_memory.py](tests/test_tool_memory.py): tests for the new sync and `names()`
 - [tests/test_conversation_sql.py](tests/test_conversation_sql.py), [tests/test_master_routing.py](tests/test_master_routing.py), [tests/test_clarification_tools.py](tests/test_clarification_tools.py): tests of the disabled transcript skipped
-- [Feature_List.json](Feature_List.json): P22 set to `stub`; `G11` added
+- [src/shopai/memory/manage_memories.py](src/shopai/memory/manage_memories.py), [tests/test_manage_memories.py](tests/test_manage_memories.py): the new component and its tests (new); registered in [memory/__init__.py](src/shopai/memory/__init__.py)
+- [Feature_List.json](Feature_List.json): P22 set to `stub`; `G11` and `P23` added
 - [Implementation.md](Implementation.md): "To be decided" section added
 - [ARCHITECTURE.md](ARCHITECTURE.md): memory table, Context Builder note and diagram label updated
 
@@ -52,6 +56,8 @@ Updated: 2026-12-30
 - You drop the Supabase tables yourself; I only wrote migration 0004.
 - Lock for the Mem0 sync: not now, recorded as to be decided.
 - Add the Mem0 check to `init.sh`, warning only.
+
+- manageMemories: verbatim storage, no `access_count`, many keyed facts per type, hybrid matching, and reads re-ranked by `last_updated`.
 
 **My calls**
 - The Mem0 catalog was refilled with `sync_missing_tools()`, not a clear and re-add, so it was never empty for long.
@@ -64,10 +70,11 @@ Updated: 2026-12-30
 2. Should the Mem0 sync get a lock (G11)? What settle time and lock location?
 3. Where should the Context Builder get gender, budget and location, and should the saved profile be passed into the controller?
 4. Can the `user_memory` rows be restored from a Supabase backup?
-5. [Implementation.md](Implementation.md) still describes the streaming work as in progress, with unticked steps. Is that accurate?
+5. manageMemories scores: a paraphrase, an opposite meaning and a different colour all score 0.49-0.51, so a score cannot decide a merge. Keep keys as the identity and let scores only link (recommended), or add a small model check?
+6. [Implementation.md](Implementation.md) still describes the streaming work as in progress, with unticked steps. Is that accurate?
 
 ## Next step
-Send one plan request through the running API and one signed-in profile write, to confirm the app works with the transcript off and the rebuilt `user_memory`.
+Decide question 5. After that, send one plan request through the running API and one signed-in profile write, to confirm the app works with the transcript off and the rebuilt `user_memory`.
 
 ## Running processes
 The API on port 8000, pid 24205, answering. I did not start it this session; `./init.sh status` reports it as running. Stop it with `./init.sh stop` if init.sh started it.

@@ -13,11 +13,15 @@
     memory.task.plan_task(run_id, agent="recommendation_agent", task="curate looks")
     memory.task.get_status(run_id)
 
+    memory.memories.remember(user_id, "color_preference", "avoid_yellow", "Avoids yellow.", "user")
+    memory.memories.recall(user_id, query="yellow")
+
 Further memory types (wardrobe) register themselves here as they are built.
 """
 
 from shopai.memory.base import Memory, MemoryManager
 from shopai.memory.conversation_memory import ConversationMemory
+from shopai.memory.manage_memories import ManageMemories
 from shopai.memory.scenario_memory import ScenarioMemory
 from shopai.memory.task_memory import TaskMemory
 from shopai.memory.tool_memory import ToolMemory
@@ -29,6 +33,7 @@ memory.register(ConversationMemory())
 memory.register(TaskMemory())
 memory.register(ScenarioMemory())
 memory.register(ToolMemory())
+memory.register(ManageMemories())
 
 __all__ = [
     "Memory",
@@ -38,6 +43,7 @@ __all__ = [
     "TaskMemory",
     "ScenarioMemory",
     "ToolMemory",
+    "ManageMemories",
     "memory",
     "user_id_from_token",
 ]

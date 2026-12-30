@@ -49,3 +49,12 @@ Not started. Decision pending: **lock the Mem0 tool-catalog sync so it never add
 - Idea: hold a thread lock and a file lock (`fcntl.flock` on a lock file in the temp directory) around the sync, and keep them until Mem0 lists the tools just added or a settle timeout (about 3 minutes) runs out. Release on error.
 - Open choices: lock file location; settle timeout; whether `init.sh check` should also report duplicates; whether to dedupe existing duplicates in Mem0.
 - Tests to write first: two overlapping syncs add each tool once; the sync waits until Mem0 shows what it added; no wait when nothing was added; the lock is released after a failure.
+
+## Memory component: manageMemories (built, not wired in)
+Decisions, 2026-12-30:
+- Typed per-user memories in Mem0 under `user_id` alone, built as an independent component (`memory.memories`).
+- Stored verbatim (`infer=False`); the sentence is the main text, the rest is metadata.
+- No `access_count`; `last_updated` only.
+- Many small facts per type, each with a key; the same (type, key) updates.
+- Hybrid matching (exact, then semantic, then lexical inside Mem0's delay), and reads re-ranked by `last_updated`, newest first, to handle "I hate yellow" then "I love yellow".
+- Next: calibrate the three thresholds against real Mem0 scores (needs a throwaway `user_id`; asks first), then wire it in once the JWT is verified. Feature_List P23.

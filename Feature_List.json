@@ -374,5 +374,13 @@
     "evidence": "",
     "status": "not built",
     "updated_at": "2026-12-29T22:51:56Z"
+  },
+  {
+    "id": "P23",
+    "feature": "manageMemories: typed per-user memories on Mem0",
+    "description": "src/shopai/memory/manage_memories.py, registered as memory.memories. remember/recall/forget by user_id; types clarification_mem, suggestions_rejected, cultural_context_memory, body_persona_memory plus seven more; source user, agent or history; the sentence is main (stored verbatim, infer=False), the rest is metadata (type, key, source, last_updated, conversation_id, previous, related_to). Write order within one user and type: same key; the same sentence under another key changes nothing (action unchanged); the opposite of a stored sentence about the same thing (like vs hate, by a small leaning-word rule) replaces it (updated_opposite); then Mem0 score; then a lexical check inside Mem0's delay. Reads are re-ranked by last_updated, newest first, so a newer 'I love yellow' leads an older 'I hate yellow'. Calibrated live on 2026-12-30: recall 0.25 and related 0.45 set from measured scores; UPDATE_THRESHOLD 0.85 is above anything measured, so a score alone never merges two memories, because a paraphrase, an opposite meaning and a different colour all scored 0.49-0.51. Open: a better test of 'same fact' (the caller's key, or a small model check). Mem0 lists infer=False adds in about 3 seconds and returns the id at once. Not done: it is not wired into the flow, clarifier or controller; user_id must be verified by the caller (the JWT subject is not signature-checked yet). No access_count, by decision. The opposite rule is word-based: it misses paraphrases such as 'Yellow washes me out' against 'I like yellow'.",
+    "evidence": "tests/test_manage_memories.py, 52 tests against a fake Mem0 client, passed 2026-12-29. Live check against real Mem0 with a throwaway user id on 2026-12-29: same-key update, recall by meaning and newest-first ordering worked; semantic merge did not fire (see description); the id was deleted and left 0 entries. tests/test_similarity_live.py (opt-in, SHOPAI_LIVE_MEM0=1): 6 passed, 2 expected failures, 2026-12-29. tests/test_isolation_live.py (opt-in): two throwaway users against real Mem0, passed 2026-12-30; every match, update and forget stayed within one user.",
+    "status": "built",
+    "updated_at": "2026-12-30T00:04:46Z"
   }
 ]
