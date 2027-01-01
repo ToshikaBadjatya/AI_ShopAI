@@ -113,13 +113,16 @@ fun NavGraph(
         composable(Screen.Profile.route) {
             val viewModel: ProfileViewModel = viewModel()
             val profileState by viewModel.profileState.collectAsState()
+            val profileError by viewModel.error.collectAsState()
+            val profileSaving by viewModel.isLoading.collectAsState()
 
             ProfileScreen(
                 onBack = { navController.popBackStack() },
                 onSaveProfile = {
-                    viewModel.saveProfile()
-                    navController.navigate(Screen.Mood.route) {
-                        popUpTo(Screen.Mood.route) { inclusive = true }
+                    viewModel.saveProfile {
+                        navController.navigate(Screen.Mood.route) {
+                            popUpTo(Screen.Mood.route) { inclusive = true }
+                        }
                     }
                 },
                 selectedHeight = profileState.height.ifEmpty { "Select your height" },
@@ -129,7 +132,17 @@ fun NavGraph(
                 selectedColors = profileState.favoriteColors.toSet(),
                 onColorToggled = { viewModel.toggleColor(it) },
                 selectedStyles = profileState.styles.toSet(),
-                onStyleToggled = { viewModel.toggleStyle(it) }
+                onStyleToggled = { viewModel.toggleStyle(it) },
+                selectedGender = profileState.gender,
+                onGenderSelected = { viewModel.updateGender(it) },
+                sizeTop = profileState.sizeTop,
+                onSizeTopChanged = { viewModel.updateSizeTop(it) },
+                sizeBottom = profileState.sizeBottom,
+                onSizeBottomChanged = { viewModel.updateSizeBottom(it) },
+                sizeShoe = profileState.sizeShoe,
+                onSizeShoeChanged = { viewModel.updateSizeShoe(it) },
+                errorMessage = profileError,
+                isSaving = profileSaving
             )
         }
 

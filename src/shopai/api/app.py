@@ -18,6 +18,11 @@ stream, and a dropped connection resumes with
   GET  /outfit/plan/{run_id}/events   (Last-Event-ID: the last id it saw)
 Events: status, step, question, plan, error, done. Closing a stream never
 stops the run; only /stop does.
+
+The saved profile has two endpoints, both authenticated with
+`Authorization: Bearer <access token>`; the user is the token's subject:
+  GET  /profile          what is known, what is missing, and ready-made facts
+  POST /profile/update   {"fields": {...}} - only the keys sent are changed
 """
 
 from __future__ import annotations
@@ -29,7 +34,7 @@ import threading
 import uuid
 import warnings
 from contextlib import asynccontextmanager
-from typing import Callable, Dict, List, Literal, Optional
+from typing import Any, Callable, Dict, List, Literal, Optional
 
 warnings.filterwarnings("ignore", category=SyntaxWarning, module="pysbd")
 
@@ -94,6 +99,11 @@ class PlanRequest(BaseModel):
     prompt: str
     userToken: Optional[str] = None
     runId: Optional[str] = None
+
+
+class ProfileUpdate(BaseModel):
+    """Fields to change. Keys left out are untouched; the user comes from the token."""
+    fields: Dict[str, Any]
 
 
 class ProductData(BaseModel):
@@ -539,3 +549,53 @@ async def clear_task(run_id: str) -> dict:
     runs.request_stop(run_id)
     cleared = memory.task.delete(run_id)
     return {"cleared": cleared}
+
+
+# ---------------------------------------------------------------------------
+# Saved profile
+# ---------------------------------------------------------------------------
+
+def _bearer(http: Request) -> tuple[str, str]:
+    """(user id, access token) from the Authorization header, or 401.
+
+    The subject is not signature-checked here; Postgres refuses a token it does
+    not trust, so a forged one reads and writes nothing.
+    """
+    header = http.headers.get("authorization", "")
+    scheme, _, token = header.partition(" ")
+    token = token.strip()
+    user_id = user_id_from_token(token) if scheme.lower() == "bearer" and token else ""
+    if not user_id:
+        raise HTTPException(status_code=401, detail="Sign in to use your profile.")
+    return user_id, token
+
+
+def _profile_failure(error: Exception) -> HTTPException:
+    """Map a store error to a status, without repeating anything the user sent."""
+    if isinstance(error, ValueError):
+        return HTTPException(status_code=422, detail=str(error))
+    if isinstance(error, PermissionError):
+        return HTTPException(status_code=403, detail="That profile is not yours.")
+    return HTTPException(status_code=502, detail="The profile could not be reached. Try again.")
+
+
+@app.get("/profile")
+async def get_profile(http: Request) -> dict:
+    """What is saved about the signed-in user."""
+    user_id, token = _bearer(http)
+    try:
+        return memory.persistent_user_info.fetch_user_context(user_id, token)
+    except Exception as error:
+        raise _profile_failure(error) from None
+
+
+@app.post("/profile/update")
+async def update_profile(update: ProfileUpdate, http: Request) -> dict:
+    """Save the fields sent, then return the profile as it now stands."""
+    user_id, token = _bearer(http)
+    try:
+        if update.fields:
+            memory.persistent_user_info.save_user_info(user_id, update.fields, token)
+        return {"profile": memory.persistent_user_info.fetch_user_context(user_id, token)}
+    except Exception as error:
+        raise _profile_failure(error) from None

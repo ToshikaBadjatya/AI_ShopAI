@@ -20,6 +20,9 @@ TEXT_FIELDS = (
     "culture_summary", "height", "body_type",
     # Colour tone
     "skin_tone", "undertone", "color_season", "contrast_level",
+    # Identity and sizes
+    "gender", "city", "country",
+    "size_top", "size_bottom", "size_shoe",
 )
 LIST_FIELDS = (
     "colors_that_work", "colors_to_avoid",

@@ -44,7 +44,17 @@ fun ProfileScreen(
     selectedColors: Set<String> = emptySet(),
     onColorToggled: (String) -> Unit = {},
     selectedStyles: Set<String> = emptySet(),
-    onStyleToggled: (String) -> Unit = {}
+    onStyleToggled: (String) -> Unit = {},
+    selectedGender: String = "",
+    onGenderSelected: (String) -> Unit = {},
+    sizeTop: String = "",
+    onSizeTopChanged: (String) -> Unit = {},
+    sizeBottom: String = "",
+    onSizeBottomChanged: (String) -> Unit = {},
+    sizeShoe: String = "",
+    onSizeShoeChanged: (String) -> Unit = {},
+    errorMessage: String? = null,
+    isSaving: Boolean = false
 ) {
     var heightDropdownExpanded by remember { mutableStateOf(false) }
 
@@ -58,6 +68,7 @@ fun ProfileScreen(
         Triple(Icons.Default.AccessibilityNew, "Plus", "plus")
     )
     val colorPalette = listOf("#E53935", "#212121", "#9E9E9E", "#F5F5DC", "#1A237E", "#795548")
+    val genderOptions = listOf("Female", "Male", "Non-binary", "Prefer not to say")
     val styleOptions = listOf(
         "Streetwear", "Minimalist", "Formal", "Boho", "Vintage", "Preppy", "Athleisure"
     )
@@ -191,6 +202,29 @@ fun ProfileScreen(
                     multiSelect = true
                 )
 
+                Spacer(modifier = Modifier.height(24.dp))
+
+                Text(text = "Gender", fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = Color(0xFF1A1A2E))
+                Spacer(modifier = Modifier.height(10.dp))
+                ChipSelector(
+                    options = genderOptions,
+                    selected = setOf(selectedGender).filter { it.isNotEmpty() }.toSet(),
+                    onSelectionChanged = { newSet ->
+                        onGenderSelected(newSet.firstOrNull { it != selectedGender } ?: "")
+                    },
+                    multiSelect = true
+                )
+
+                Spacer(modifier = Modifier.height(24.dp))
+
+                Text(text = "Sizes", fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = Color(0xFF1A1A2E))
+                Spacer(modifier = Modifier.height(10.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    ProfileTextField(sizeTop, onSizeTopChanged, "Top", Modifier.weight(1f))
+                    ProfileTextField(sizeBottom, onSizeBottomChanged, "Bottom", Modifier.weight(1f))
+                    ProfileTextField(sizeShoe, onSizeShoeChanged, "Shoe", Modifier.weight(1f))
+                }
+
                 Spacer(modifier = Modifier.height(28.dp))
             }
 
@@ -199,12 +233,38 @@ fun ProfileScreen(
                 shadowElevation = 8.dp,
                 color = Color.White
             ) {
-                PrimaryButton(
-                    text = "Save Profile →",
-                    onClick = onSaveProfile,
-                    modifier = Modifier.padding(16.dp)
-                )
+                Column(modifier = Modifier.padding(16.dp)) {
+                    if (errorMessage != null) {
+                        Text(text = errorMessage, fontSize = 13.sp, color = ShopAIRed)
+                        Spacer(modifier = Modifier.height(8.dp))
+                    }
+                    PrimaryButton(
+                        text = if (isSaving) "Saving…" else "Save Profile →",
+                        onClick = { if (!isSaving) onSaveProfile() }
+                    )
+                }
             }
         }
     }
+}
+
+@Composable
+private fun ProfileTextField(
+    value: String,
+    onValueChange: (String) -> Unit,
+    label: String,
+    modifier: Modifier = Modifier
+) {
+    OutlinedTextField(
+        value = value,
+        onValueChange = onValueChange,
+        label = { Text(label) },
+        singleLine = true,
+        modifier = modifier,
+        shape = RoundedCornerShape(10.dp),
+        colors = OutlinedTextFieldDefaults.colors(
+            focusedBorderColor = ShopAIRed,
+            unfocusedBorderColor = Color(0xFFDDDDE8)
+        )
+    )
 }

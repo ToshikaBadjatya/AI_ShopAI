@@ -4,8 +4,29 @@ data class UserProfile(
     val height: String = "",
     val bodyType: String = "",
     val favoriteColors: List<String> = emptyList(),
-    val styles: List<String> = emptyList()
+    val styles: List<String> = emptyList(),
+    val gender: String = "",
+    val sizeTop: String = "",
+    val sizeBottom: String = "",
+    val sizeShoe: String = ""
 )
+
+/** The fields to change, keyed by the server's column names. Keys left out stay as saved. */
+data class ProfileUpdateRequest(val fields: Map<String, Any?>)
+
+/**
+ * What the server knows. [known] is grouped by category (body, clothing, colors,
+ * preferences, identity, other); [facts] are ready-made sentences; [missing]
+ * names the fields still empty.
+ */
+data class ProfileContextResponse(
+    val known: Map<String, Map<String, Any?>> = emptyMap(),
+    val facts: List<String> = emptyList(),
+    val missing: List<String> = emptyList(),
+    val updated_at: String = ""
+)
+
+data class ProfileUpdateResponse(val profile: ProfileContextResponse = ProfileContextResponse())
 
 data class OutfitPlanRequest(
     val prompt: String,

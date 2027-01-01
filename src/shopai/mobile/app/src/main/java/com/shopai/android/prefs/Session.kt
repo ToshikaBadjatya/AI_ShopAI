@@ -10,6 +10,10 @@ object Session {
     private const val KEY_BODY_TYPE = "body_type"
     private const val KEY_COLORS = "favorite_colors"
     private const val KEY_STYLES = "styles"
+    private const val KEY_GENDER = "gender"
+    private const val KEY_SIZE_TOP = "size_top"
+    private const val KEY_SIZE_BOTTOM = "size_bottom"
+    private const val KEY_SIZE_SHOE = "size_shoe"
     private const val KEY_ACCESS_TOKEN = "access_token"
     private const val KEY_REFRESH_TOKEN = "refresh_token"
     private const val KEY_EXPIRES_AT = "expires_at"
@@ -26,7 +30,11 @@ object Session {
             height = prefs.getString(KEY_HEIGHT, "") ?: "",
             bodyType = prefs.getString(KEY_BODY_TYPE, "") ?: "",
             favoriteColors = colors,
-            styles = styles
+            styles = styles,
+            gender = prefs.getString(KEY_GENDER, "") ?: "",
+            sizeTop = prefs.getString(KEY_SIZE_TOP, "") ?: "",
+            sizeBottom = prefs.getString(KEY_SIZE_BOTTOM, "") ?: "",
+            sizeShoe = prefs.getString(KEY_SIZE_SHOE, "") ?: ""
         )
     }
 
@@ -37,6 +45,10 @@ object Session {
             .putString(KEY_BODY_TYPE, profile.bodyType)
             .putString(KEY_COLORS, profile.favoriteColors.joinToString(","))
             .putString(KEY_STYLES, profile.styles.joinToString(","))
+            .putString(KEY_GENDER, profile.gender)
+            .putString(KEY_SIZE_TOP, profile.sizeTop)
+            .putString(KEY_SIZE_BOTTOM, profile.sizeBottom)
+            .putString(KEY_SIZE_SHOE, profile.sizeShoe)
             .apply()
     }
 

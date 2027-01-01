@@ -382,5 +382,21 @@
     "evidence": "tests/test_manage_memories.py, 52 tests against a fake Mem0 client, passed 2026-12-29. Live check against real Mem0 with a throwaway user id on 2026-12-29: same-key update, recall by meaning and newest-first ordering worked; semantic merge did not fire (see description); the id was deleted and left 0 entries. tests/test_similarity_live.py (opt-in, SHOPAI_LIVE_MEM0=1): 6 passed, 2 expected failures, 2026-12-29. tests/test_isolation_live.py (opt-in): two throwaway users against real Mem0, passed 2026-12-30; every match, update and forget stayed within one user.",
     "status": "built",
     "updated_at": "2026-12-30T00:04:46Z"
+  },
+  {
+    "id": "P24",
+    "feature": "PersistentUserInfo: saved profile by category",
+    "description": "src/shopai/memory/persistent_memory.py, registered as memory.persistent_user_info, on the same user_memory table. save_user_info (partial key-value upsert, type checked), fetch_user_context (known by category, facts, missing, updated_at), and get_body/get_clothing/get_colors/get_preferences/get_identity/get_other. New columns (gender, city, country, sizes) come from supabase/migrations/0005_user_memory_extra_fields.sql, applied to the linked project on 2027-01-01 (nine columns present, row level security on, four policies, anon probe 200 []). Decided 2026-01-01: agent-learned facts are saved once at the end of a run, user-stated only; the profile is read once per run; profile-screen saving is out of scope for now. Not wired into the flow or controller. Budget was removed from the profile on 2027-01-01: migration 0006_drop_budget_columns.sql dropped budget_min, budget_max and budget_currency (applied; the table held no rows), and the save and fetch code no longer knows them.",
+    "evidence": "tests/test_persistent_memory.py, 44 tests against a fake Supabase client (categorize, typed partial save, list replace, clearing, details merge, token/user-id match, fetch_user_context, six getters, two-user isolation, registration), passed 2026-01-01; full suite 418 passed, 23 skipped. Not checked: migration 0005 on the real project; a signed-in save and fetch through the app. Migration 0005 applied and checked 2027-01-01.",
+    "status": "partial",
+    "updated_at": "2027-01-01T16:13:12Z"
+  },
+  {
+    "id": "P25",
+    "feature": "Profile API and profile page (gender, sizes)",
+    "description": "Server: GET /profile and POST /profile/update {\"fields\": {...}} in src/shopai/api/app.py, over memory.persistent_user_info; Authorization: Bearer token, the user is the token's subject (a user_id in the body is ignored); 401 without a usable token, 422 for a wrong type (no value echoed), 403 mismatch, 502 generic. Android: the profile page gains gender and sizes (top, bottom, shoe); budget was removed 2027-01-01; ProfileViewModel loads the saved profile on open, saves only the fields that differ from the server's copy, and stays on the page with a message when the save fails; the Authorization header is redacted in the HTTP log. Not done: location fields on the page (by decision); the Android HTTP log still prints request and response bodies, which now hold gender and sizes; no Android unit tests for ProfileFields or the view model; the profile is not passed into the flow or controller.",
+    "evidence": "tests/test_api_profile.py (17) and tests/test_persistent_memory.py (41) passed 2027-01-01 after budget was removed; full suite 433 passed, 23 skipped. ./gradlew installDebug compiled and installed. With ./init.sh start, GET /profile without a token returned 401. Not checked: a signed-in save and reload on a device; the page layout on screen.",
+    "status": "partial",
+    "updated_at": "2027-01-01T16:13:12Z"
   }
 ]

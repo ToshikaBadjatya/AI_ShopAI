@@ -58,3 +58,18 @@ Decisions, 2026-12-30:
 - Many small facts per type, each with a key; the same (type, key) updates.
 - Hybrid matching (exact, then semantic, then lexical inside Mem0's delay), and reads re-ranked by `last_updated`, newest first, to handle "I hate yellow" then "I love yellow".
 - Next: calibrate the three thresholds against real Mem0 scores (needs a throwaway `user_id`; asks first), then wire it in once the JWT is verified. Feature_List P23.
+
+## Memory component: PersistentUserInfo (built offline, migration not applied, not wired in)
+Decisions, 2026-01-01:
+- Same table (`user_memory`); `src/shopai/memory/persistent_memory.py`, registered as `memory.persistent_user_info`.
+- New columns through `supabase/migrations/0005_user_memory_extra_fields.sql`: gender, city, country, size_top/bottom/shoe, budget_min/max/currency. Written, waiting for the user's go-ahead to apply.
+- Lists are replaced by what is sent. `None` is skipped; `""` or `[]` clears.
+- Sync timing: agent-learned facts are saved once at the end of a run, user-stated only; the profile is read once per run; profile-screen saving is out of scope for now.
+- 0005 applied 2027-01-01. Next: pass `fetch_user_context` into the flow's inputs (needs the JWT signature check first). Feature_List P24.
+
+## Profile API and page (built, not checked on a device)
+Decisions, 2026-01-01:
+- `GET /profile` and `POST /profile/update` with `{"fields": {...}}`, authenticated by `Authorization: Bearer`; the user is the token's subject.
+- The profile page gains gender, budget range (min, max, currency) and sizes (top, bottom, shoe). Location is not on the page.
+- The page loads what the server saved; a save sends only fields that differ from the server's copy, and stays open with a message if it fails. Feature_List P25.
+- 2026-01-01 (later): budget removed from the profile everywhere: columns dropped by migration 0006 (applied; no rows held), the save/fetch code, the API, and the page.

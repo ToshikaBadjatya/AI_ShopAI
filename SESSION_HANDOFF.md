@@ -1,13 +1,16 @@
 # Session handoff
-Updated: 2026-12-30
+Updated: 2027-01-01
 
 ## State now
-- Branch `main`, last commit `3783825`. Nothing is committed from this session.
-- Uncommitted: the files under *Files changed*, plus the new migration `0004_drop_conversations.sql` (untracked).
-- Tests: `SUPABASE_URL=x SUPABASE_ANON_KEY=x uv run pytest` gives 348 passed, 14 skipped, 0 failed.
+- Branch `main`, last commit `43dde49`. Uncommitted: the PersistentUserInfo work (see *Files changed*); `persistent_memory.py`, migration 0005 and its test file are untracked.
+- Tests: `SUPABASE_URL=x SUPABASE_ANON_KEY=x uv run pytest` gives 433 passed, 23 skipped, 0 failed.
+- Migration 0005 is applied to the linked Supabase project (0005, then 0006 dropped the three budget columns; six columns added remain).
 - Supabase: `user_memory` was rebuilt; `conversations` and `conversation` do not exist. Mem0 tool catalog holds all 14 tools.
 
 ## Tasks completed
+- **Budget removed** from the profile (DB columns via migration 0006, server code, API and page).
+- **Profile API and page built (Feature_List P25, `partial`).** `GET /profile`, `POST /profile/update` (map of fields, Bearer token) in `app.py`; Android page has gender and sizes, loads the saved profile, and saves only changed fields. Migration 0005 applied.
+- **PersistentUserInfo built (Feature_List P24, `partial`).** `memory.persistent_user_info`: `save_user_info`, `fetch_user_context` and six category getters over the `user_memory` table, with a user-id-matches-token check. Written tests first (44). Migration 0005 adds gender, city, country, sizes and budget columns; not applied. Not wired into the flow.
 - **Clarifier delay evaluated.** One request took 69.4s. The log has no timings inside the run, so the split is inferred: a cold local model (about 8s to load), several slow local LLM calls (`max_iter=4`), then Supabase and Mem0 calls around it. The 15s PostHog timeout is Mem0 telemetry and probably does not block.
 - **Context evaluation written** (chat only): what the controller needs from the conversation and the user, and the gaps. Findings: the saved profile never reaches the controller (`profile` is always `{}`), and budget, location and gender have no source.
 - **Mem0 isolation reviewed** (chat only). Mem0 holds no user data today. Before writing any, verify the JWT: `user_id_from_token` does not check the signature.
@@ -21,13 +24,21 @@ Updated: 2026-12-30
 ## Verification steps
 | Check | Result |
 |---|---|
-| Full suite | 322 passed, 14 skipped |
+| Full suite | 433 passed, 23 skipped |
+| `tests/test_api_profile.py` | 17 passed |
+| Budget removal | migration 0006 applied: 0 budget columns left, RLS on, 4 policies, anon probe `200 []` |
+| `./gradlew assembleDebug` | compiles |
+| `GET /profile` and `POST /profile/update` with no token, server started by init.sh | 401 both; server stopped |
+| Migration 0005 | 9 columns, RLS on, 4 policies, anon probe `200 []` |
+| `tests/test_persistent_memory.py` | 44 passed (fake Supabase client) |
 | `./init.sh check` after the Mem0 sync | `ok Mem0 tool catalog has all 14 tools` |
 | Mem0 catalog read directly | 14 entries, 14 distinct |
 | `tests/test_manage_memories.py` | 52 passed (fake Mem0 client); live two-user isolation check passed |
 | Anon-key request to `user_memory` | 200 `[]` (was 404); RLS on, four policies, trigger present, 16 columns |
 
 **Not checked:**
+- A signed-in save and reload of the new fields through the app on a device, and how the new page sections look. No Android unit tests exist for the field mapping.
+- The Android HTTP log (`Level.BODY`) prints request and response bodies, so gender and sizes appear in Logcat of a debug build; only the Authorization header is now redacted.
 - manageMemories was checked live once with a throwaway user id (deleted, 0 left). Not checked: a rule for merging a paraphrase without merging a contradiction or a different item; the real `user_id` path.
 - A signed-in profile write and read through the app after the table rebuild.
 - That the running server still works with the commented-out transcript code. It reloaded on file changes, but I sent it no plan request.
@@ -36,6 +47,12 @@ Updated: 2026-12-30
 - Items from earlier handoffs: ChatScreen rotation on a device, a full streamed plan on a real model, Arize traces.
 
 ## Files changed
+- [src/shopai/memory/persistent_memory.py](src/shopai/memory/persistent_memory.py), [tests/test_persistent_memory.py](tests/test_persistent_memory.py): the new component and its tests (new)
+- [supabase/migrations/0005_user_memory_extra_fields.sql](supabase/migrations/0005_user_memory_extra_fields.sql): nine new columns (new, not applied)
+- [src/shopai/memory/user_memory.py](src/shopai/memory/user_memory.py): new fields in the field lists, `NUMBER_FIELDS`
+- [src/shopai/api/app.py](src/shopai/api/app.py), [tests/test_api_profile.py](tests/test_api_profile.py): profile endpoints and tests
+- Android: `ProfileScreen.kt`, `ProfileViewModel.kt`, `ProfileFields.kt` (new), `Models.kt`, `ShopAIApiService.kt`, `Session.kt`, `NavGraph.kt`, `RetrofitClient.kt` (Authorization redacted in the log)
+- [src/shopai/memory/__init__.py](src/shopai/memory/__init__.py): registers it; Feature_List P24, Implementation.md and ARCHITECTURE.md updated
 - [src/shopai/memory/conversation_memory.py](src/shopai/memory/conversation_memory.py): Supabase transcript code commented out
 - [src/shopai/crew.py](src/shopai/crew.py): `_append_turn` and `_run_text` commented out
 - [src/shopai/tools/clarification_tools.py](src/shopai/tools/clarification_tools.py): history tool returns empty text
@@ -58,6 +75,7 @@ Updated: 2026-12-30
 - Add the Mem0 check to `init.sh`, warning only.
 
 - manageMemories: verbatim storage, no `access_count`, many keyed facts per type, hybrid matching, and reads re-ranked by `last_updated`.
+- PersistentUserInfo: same table, file `persistent_memory.py`, new fields (gender, location, budget range, sizes), lists replaced. Agent-learned facts saved once at the end of a run, user-stated only; profile read once per run; profile-screen saving skipped for now.
 
 **My calls**
 - The Mem0 catalog was refilled with `sync_missing_tools()`, not a clear and re-add, so it was never empty for long.
@@ -66,6 +84,7 @@ Updated: 2026-12-30
 - P22 is `stub`, not `built`: the code exists but is disabled.
 
 ## Open questions
+0. Should the Android HTTP log stop printing bodies (or be debug-only) now that they hold personal fields?
 1. Is `0004_drop_conversations.sql` meant to be applied? Both tables are already gone, and the CLI lists 0004 as pending.
 2. Should the Mem0 sync get a lock (G11)? What settle time and lock location?
 3. Where should the Context Builder get gender, budget and location, and should the saved profile be passed into the controller?
@@ -74,7 +93,8 @@ Updated: 2026-12-30
 6. [Implementation.md](Implementation.md) still describes the streaming work as in progress, with unticked steps. Is that accurate?
 
 ## Next step
+Sign in on a device, save the profile page and reopen it to confirm the round trip. Then wire `fetch_user_context` into the flow's inputs after the JWT signature is checked. Before that:
 Decide question 5. After that, send one plan request through the running API and one signed-in profile write, to confirm the app works with the transcript off and the rebuilt `user_memory`.
 
 ## Running processes
-The API on port 8000, pid 24205, answering. I did not start it this session; `./init.sh status` reports it as running. Stop it with `./init.sh stop` if init.sh started it.
+The API on port 8000, pid 18275, started by init.sh this session; stop it with `./init.sh stop`. The debug app is installed on the emulator.
