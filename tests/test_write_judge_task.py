@@ -94,3 +94,35 @@ def test_a_crash_in_the_background_job_is_swallowed():
         thread = shopai.schedule_write("I'm a size M", "tok")
         thread.join(2)
     assert not thread.is_alive()
+
+
+def test_the_clarification_task_no_longer_carries_a_mode_line():
+    tasks = yaml.safe_load((ROOT / "config" / "tasks.yaml").read_text())
+    assert "MODE:" not in tasks["clarification_task"]["description"]
+
+
+def test_the_clarifier_is_told_about_out_of_context_and_cut_off_messages():
+    tasks = yaml.safe_load((ROOT / "config" / "tasks.yaml").read_text())
+    agents = yaml.safe_load((ROOT / "config" / "agents.yaml").read_text())
+    text = tasks["clarification_task"]["description"] + agents["clarification_agent"]["backstory"]
+    assert "out_of_context" in text and "note" in text
+
+
+def test_out_of_context_is_the_first_thing_the_clarifier_is_told_to_decide():
+    tasks = yaml.safe_load((ROOT / "config" / "tasks.yaml").read_text())
+    agents = yaml.safe_load((ROOT / "config" / "agents.yaml").read_text())
+    task = tasks["clarification_task"]["description"]
+    assert task.index("out_of_context") < task.index("how-to-clarify")
+    assert task.index("out_of_context") < task.index("For each of event")
+    assert "before" in task[: task.index("For each of event")].lower()
+    backstory = agents["clarification_agent"]["backstory"]
+    assert backstory.index("out_of_context") < backstory.index("You read what the shopper wrote")
+
+
+def test_the_cut_off_check_is_part_of_step_one():
+    tasks = yaml.safe_load((ROOT / "config" / "tasks.yaml").read_text())
+    task = tasks["clarification_task"]["description"]
+    step_one = task[: task.index("Step 2")]
+    assert "out_of_context" in step_one
+    assert "note" in step_one and "mid-sentence" in step_one
+    assert "mid-sentence" not in task[task.index("Step 2"):]

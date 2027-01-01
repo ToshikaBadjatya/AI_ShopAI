@@ -182,3 +182,24 @@ The Context Builder tool from the target design is not built yet. Today the cont
 - **Deterministic workflows** for validation and scoring improve reliability.
 - **Modular agents** can be added or scaled independently.
 - **Human in the loop** before using personal photos, saving assumptions or sharing outside the app.
+
+## Current implementation: clarification path (2027-01-02)
+
+What the code does today, which differs from the target design above.
+
+```
+FastAPI (harm guardrail)
+   |
+Hook before the agent (code, no model)
+   |- not shopping ------> fixed out-of-context line
+   |- score >= 5 --------> controller
+   |- cut off -----------> note + templated question
+   `- otherwise
+        |
+   Clarifier agent and task
+        |
+   verify_assessment (code) -> refusal or question
+```
+
+The write judge is built but not called.
+

@@ -50,6 +50,9 @@ def llm_for(model: str, thinking: bool = True) -> LLM:
         base_url=os.environ.get("LLM_BASE_URL", DEFAULT_BASE_URL),
         api_key=os.environ.get("LLM_API_KEY", "ollama"),
         reasoning_effort=None if thinking else "none",
+        # CrewAI sends reasoning_effort only for OpenAI o1 model ids, so for
+        # ours it has to go in the extra request parameters to arrive at all.
+        additional_params={} if thinking else {"reasoning_effort": "none"},
     )
 
 

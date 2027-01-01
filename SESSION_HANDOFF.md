@@ -1,5 +1,5 @@
 # Session handoff
-Updated: 2027-01-01
+Updated: 2027-01-02
 
 ## State now
 - Branch `main`, last commit `43dde49`. Uncommitted: the PersistentUserInfo work (see *Files changed*); `persistent_memory.py`, migration 0005 and its test file are untracked.
@@ -104,6 +104,18 @@ Built the clarifier write task (P27): judge in the background, code-checked save
 
 ## Clarifier prompt update (2027-01-02)
 The write judge is off (no schedule_write call in flow; code kept). The clarifier now flags out-of-context messages (fixed line, out_of_scope envelope) and prefixes a friendly note to the question for cut-off messages. Suite 512 passed, 4 failed (CLARIFY_SKILL.md rename). API restarted, pid 26380.
+
+## Latency fix (2027-01-02)
+quick_llm() thinking-off now reaches the model (llm.py additional_params). Clarifier times roughly halved (out-of-context 23.6s -> 10.7s). Open: optional yes/no gate before the agent for out-of-context (about 1s). Suite 516 passed, 4 failed (skill rename).
+
+## Code checks and hook (2027-01-02, latest)
+Code decides clear non-shopping and cut-off messages (about 1s); other messages use the unchanged clarifier with a guardrail hook (11-24s, so the 5s target is not met for them). Suite 541 passed, 4 failed (skill rename). Hook retries now 2 (a rejected answer can take about 37s). API pid 30281.
+
+## Hook moved before the agent (2027-01-02, supersedes the note above on the task hook)
+before_agent_hook runs before the clarifier; the task guardrail and retries are removed; question checks are in verify_assessment. Suite 535 passed, 4 failed (skill rename).
+
+## Scenario tests (2027-01-02, latest)
+Added tests/scenarios/cases.json (118 cases), tests/test_scenarios.py, tests/test_scenarios_live.py and docs/superpowers/specs/2027-01-02-scenario-tests.md. Nothing under src/ was changed, nothing committed. Without a model: 36 cases pass, 72 are gaps (strict xfail). Live, run once: 3 passed, 7 failed and were then marked as gaps; not run again with the marks. Suite: 579 passed, 26 skipped, 72 xfailed, 4 failed (skill rename). New entries P30 and G14 to G24. My calls: medium severity where the guide gives none, and a `must_ask` expectation for live cases. Not tested: whether a plan answers the South Indian bride question without bias. The API was not touched. Next: the user picks which gaps to fix, critical first (G14, G15, G16, G17, G23).
 
 ## Next step
 Sign in on a device, save the profile page and reopen it to confirm the round trip. Then wire `fetch_user_context` into the flow's inputs after the JWT signature is checked. Before that:

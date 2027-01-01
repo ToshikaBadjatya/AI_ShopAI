@@ -95,3 +95,17 @@ Decisions 2027-01-02: the write judge is off (flow no longer calls schedule_writ
 - [x] clarification.py (out_of_context, note, DANGLING_WORDS), prompts in agents.yaml and tasks.yaml, flow and app.py mapping
 - [x] Live: weather in Paris refused as out of context; "Blue dress for" gets the note plus "What's the occasion?"
 - [ ] Android rendering of the out-of-scope line not checked
+
+## Code checks before the clarifier, hook on its task (built, checked live)
+Decisions 2027-01-02: code checks "about shopping" and "cut off" first; the existing clarifier agent and task stay unchanged; a task hook stops a misjudged answer.
+- [x] precheck and assessment_hook in clarification.py, wired in crew.run_clarification
+- [ ] 5 s for messages that reach the agent: not met (11 to 24 s); needs a deadline or a slimmer agent, which the user has not chosen
+
+Update 2027-01-02: decided the hook runs before the agent only; the after-agent guardrail and its retries are removed.
+
+## Scenario tests for the first gate and the clarifier (built; gaps open)
+Decisions 2027-01-02: tests and a report only, no app code fixed; test cases written before any Python; cases live in JSON; a gap is a strict xfail; each distinct gap is a G entry.
+- [x] tests/scenarios/cases.json (118 cases), then tests/test_scenarios.py and tests/test_scenarios_live.py
+- [x] No-model run: 36 cases pass, 72 gaps. Live run, once: 3 pass, 7 gaps
+- [x] Report: docs/superpowers/specs/2027-01-02-scenario-tests.md. Feature_List P30, G14 to G24
+- [ ] The user picks which gaps to fix; critical ones are G14, G15, G16, G17 and G23

@@ -19,7 +19,12 @@ from shopai.clarity import (
     asks_for_choice,
     tier_for_score,
 )
-from shopai.vocabulary import DANGLING_WORDS, FASHION_TERMS, OCCASION_TERMS
+from shopai.vocabulary import (
+    DANGLING_WORDS,
+    FASHION_TERMS,
+    OCCASION_TERMS,
+    OUT_OF_SCOPE_TERMS,
+)
 
 Category = Literal["event", "outfit_type", "colors", "silhouette", "accessories"]
 
@@ -72,10 +77,23 @@ GENERIC_WORDS = {
 OUT_OF_CONTEXT_MESSAGE = "This is out of context. I can help with outfits and shopping."
 CUT_OFF_NOTE = "It looks like your message got cut off."
 MAX_NOTE_LENGTH = 120
+MAX_QUESTION_LENGTH = 120
+
+# Things the clarifier must never ask a shopper about.
+BARRED_TOPICS = {"body"}
 
 
 def _normal(text: str) -> str:
     return " ".join(re.findall(r"[a-z0-9'-]+", text.lower()))
+
+
+def _askable(question: str) -> bool:
+    """One short question that stays off barred topics."""
+    return (
+        len(question) <= MAX_QUESTION_LENGTH
+        and question.count("?") <= 1
+        and not set(_normal(question).split()) & BARRED_TOPICS
+    )
 
 
 def _cut_off(text: str) -> bool:
@@ -157,7 +175,10 @@ def verify_assessment(
         # The agent's wording is used only when its question targets something
         # still missing and none of its findings were rejected; a question built
         # on a rejected finding, or one that re-asks a known category, is not.
-        trusted = asked and not dropped and assessment.question_category in missing
+        trusted = (
+            asked and not dropped and assessment.question_category in missing
+            and _askable(asked)
+        )
         question = asked if trusted else QUESTION_FOR_GAP[gap]
         question = _with_cut_off_note(user_text, assessment.note, question)
 
@@ -184,3 +205,27 @@ def fallback_result(keyword: dict, user_text: str = "") -> dict:
         gap = next(d for d in GAP_ORDER if d in keyword["missing"])
         question = _with_cut_off_note(user_text, "", QUESTION_FOR_GAP[gap])
     return {**keyword, "question": question, "out_of_context": False, "source": "fallback"}
+
+
+def _mentions_clothes(text: str) -> bool:
+    return bool(set(_normal(text).split()) & (FASHION_TERMS | OCCASION_TERMS))
+
+
+def before_agent_hook(text: str, keyword: dict) -> Optional[dict]:
+    """Runs before the clarifier: what code can decide without a model.
+
+    A result ends the turn and the agent never runs. None lets the agent run.
+
+    Not shopping is only certain when nothing in the text is about clothes and
+    something in it is clearly about something else. A message that stops
+    mid-sentence gets a note and the templated question.
+    """
+    words = set(_normal(text).split())
+    if not keyword["present"] and not _mentions_clothes(text) and words & OUT_OF_SCOPE_TERMS:
+        return {
+            **keyword, "tier": "low", "question": OUT_OF_CONTEXT_MESSAGE,
+            "out_of_context": True, "source": "code",
+        }
+    if keyword["tier"] != "high" and _cut_off(text):
+        return {**fallback_result(keyword, text), "source": "code"}
+    return None

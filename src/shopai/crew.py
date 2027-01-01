@@ -26,7 +26,12 @@ from shopai.prompts import (
     VISUALIZE_PROMPT_TEMPLATE,
 )
 from shopai import progress
-from shopai.clarification import ClarificationAssessment, fallback_result, verify_assessment
+from shopai.clarification import (
+    ClarificationAssessment,
+    before_agent_hook,
+    fallback_result,
+    verify_assessment,
+)
 from shopai.controller import run_scenario
 from shopai.flow import RecommendationFlow
 from shopai.runs import RunCancelled
@@ -405,6 +410,11 @@ class Shopai():
         keyword = score_request(user_text)
         if keyword["tier"] == "high":
             return {**keyword, "question": "", "source": "keyword"}
+
+        # The hook before the agent: what code can settle costs no model call.
+        decided = before_agent_hook(user_text, keyword)
+        if decided is not None:
+            return decided
 
         started = time.monotonic()
         result = self._clarify_with_agent(
