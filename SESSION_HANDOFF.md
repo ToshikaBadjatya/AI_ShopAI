@@ -102,6 +102,9 @@ Updated: 2027-01-01
 ## Write task (latest)
 Built the clarifier write task (P27): judge in the background, code-checked save. Files: src/shopai/write_memory.py, skills/how-to-clarify/Judge.md, crew.py (judge_writes, schedule_write), flow.py, prompts.py, tasks.yaml. The fact-cue gate was removed 2027-01-02, so every signed-in message gets a background judge call. Suite: 498 passed, 4 failed (CLARIFY_SKILL.md rename). Not run live; the API must be restarted.
 
+## Clarifier prompt update (2027-01-02)
+The write judge is off (no schedule_write call in flow; code kept). The clarifier now flags out-of-context messages (fixed line, out_of_scope envelope) and prefixes a friendly note to the question for cut-off messages. Suite 512 passed, 4 failed (CLARIFY_SKILL.md rename). API restarted, pid 26380.
+
 ## Next step
 Sign in on a device, save the profile page and reopen it to confirm the round trip. Then wire `fetch_user_context` into the flow's inputs after the JWT signature is checked. Before that:
 Decide question 5. After that, send one plan request through the running API and one signed-in profile write, to confirm the app works with the transcript off and the rebuilt `user_memory`.

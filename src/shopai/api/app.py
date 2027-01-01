@@ -432,6 +432,13 @@ def _run_job(
             "validation": verdict,
         }
 
+        if result.get("clarity", {}).get("out_of_context"):
+            refusal = _failure(result.get("summary", ""), error_kind="out_of_scope")
+            refusal.runId = acted_on
+            runs.emit(run_id, "error", refusal.model_dump())
+            runs.finish(run_id, "succeeded", refusal)
+            return
+
         response = _plan_result(
             _recommendation_to_outfits(acted_on, result),
             summary=result.get("summary", ""),

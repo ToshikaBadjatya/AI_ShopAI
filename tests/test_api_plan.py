@@ -150,6 +150,28 @@ def test_an_out_of_scope_request_is_still_refused():
     assert body["errorKind"] == "out_of_scope"
 
 
+def test_an_out_of_context_reply_uses_the_out_of_scope_envelope():
+    with patch("shopai.api.app.Shopai") as shopai, \
+         patch("shopai.api.app.memory"):
+        shopai.return_value.run_validation.return_value = {
+            "allowed": True, "rejection": "", "message": "", "findings": {}
+        }
+        shopai.return_value.run_master_recommendation.return_value = {
+            "recommendations": [], "summary": "This is out of context.",
+            "raw": "", "run_id": "run-1",
+            "clarity": {"tier": "low", "out_of_context": True},
+        }
+        response = client.post(
+            "/outfit/plan/regular",
+            json={"prompt": "weather in Paris", "userToken": "tok"},
+        )
+
+    body = _final(response)
+    assert body["kind"] == "error"
+    assert body["errorKind"] == "out_of_scope"
+    assert body["message"] == "This is out of context."
+
+
 def test_top_pick_rides_on_the_plan_message():
     from shopai.api.app import OutfitPlanResponse, _plan_result
 

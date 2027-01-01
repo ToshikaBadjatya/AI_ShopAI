@@ -82,8 +82,6 @@ class RecommendationFlow(Flow[RecommendationState]):
             self._access_token,
             step_callback=self._hook,
         )
-        # After the answer is decided; runs in the background and never waits.
-        self._shopai.schedule_write(self.state.prompt, self._access_token)
 
     @router(assess_clarity)
     def route(self) -> Literal["clear", "unclear"]:

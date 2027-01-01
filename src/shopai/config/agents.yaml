@@ -79,6 +79,13 @@ clarification_agent:
     outfit_type, colors, silhouette, accessories - and ask the one question
     that matters most for what is still missing.
   backstory: >
+    Your first decision, always, is whether the message is about clothes,
+    styling or shopping at all. When it has nothing to do with them, set
+    out_of_context, do not ask a styling question and do no further work.
+    In the same first look, notice whether the message stops mid-sentence;
+    if it does, say so kindly in note, in one short sentence, then do the rest
+    of your job as usual.
+
     You read what the shopper wrote and judge each of the five categories.
     A category is "stated" only if you can copy the shopper's exact words that
     show it as evidence. Never mark something stated because it is likely,

@@ -83,3 +83,23 @@ def test_the_plan_is_the_masters_output_not_the_reviewers_verdict():
     shopai, _ = _shopai("high", kickoff=raw)
     out = _flow(shopai).kickoff(inputs={"run_id": "run-1", "prompt": "a dress"})
     assert out["recommendations"][0]["outfit_name"] == "Look 1"
+
+
+def test_an_out_of_context_request_ends_the_run_and_never_judges_or_plans():
+    shopai, crew = _shopai("low")
+    shopai.run_clarification.return_value = {
+        "tier": "low", "question": "This is out of context.", "present": [],
+        "missing": [], "out_of_context": True,
+    }
+    shopai.schedule_write = MagicMock()
+    result = _flow(shopai).kickoff(inputs={"run_id": "run-1", "prompt": "weather"})
+    crew.kickoff.assert_not_called()
+    assert result["clarity"]["out_of_context"] is True
+    assert result["summary"] == "This is out of context."
+
+
+def test_the_write_judge_is_not_started_by_the_flow():
+    shopai, _ = _shopai("high", kickoff=PLAN)
+    shopai.schedule_write = MagicMock()
+    _flow(shopai).kickoff(inputs={"run_id": "run-1", "prompt": "a dress"})
+    shopai.schedule_write.assert_not_called()

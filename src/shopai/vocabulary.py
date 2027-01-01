@@ -124,3 +124,8 @@ FASHION_TERMS = {
 
 # An occasion is an event, or a vibe specific enough to dress for.
 OCCASION_TERMS = EVENT_TERMS | VIBE_TERMS | {"office", "work"}
+
+# A message ending on one of these stopped mid-sentence ("blue dress for").
+DANGLING_WORDS = {
+    "for", "with", "a", "an", "the", "to", "and", "or", "in", "on", "at", "of", "like",
+}

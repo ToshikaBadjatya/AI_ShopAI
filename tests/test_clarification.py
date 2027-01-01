@@ -160,3 +160,63 @@ def test_keyword_hits_survive_an_agent_that_misses_them():
     assert set(result["present"]) == {"event", "outfit_type"}
     assert result["tier"] == "medium"
     assert result["question"] == QUESTION_FOR_GAP["colors"]
+
+
+# --- out of context and cut-off messages ----------------------------------
+
+from shopai.clarification import CUT_OFF_NOTE, OUT_OF_CONTEXT_MESSAGE
+
+
+def _verify(text, **assessment):
+    return verify_assessment(
+        ClarificationAssessment(findings=[], **assessment), text, score_request(text)
+    )
+
+
+def test_out_of_context_is_accepted_when_nothing_in_the_text_is_about_clothes():
+    result = _verify("what is the weather in Paris", out_of_context=True)
+    assert result["out_of_context"] is True
+    assert result["tier"] == "low"
+    assert result["question"] == OUT_OF_CONTEXT_MESSAGE
+
+
+def test_out_of_context_is_refused_when_a_fashion_word_is_present():
+    result = _verify("help me with my style", out_of_context=True)
+    assert result["out_of_context"] is False
+    assert result["question"] != OUT_OF_CONTEXT_MESSAGE
+
+
+def test_out_of_context_is_refused_when_the_keyword_scorer_found_something():
+    result = _verify("a wedding this weekend", out_of_context=True)
+    assert result["out_of_context"] is False
+
+
+def test_the_flag_is_off_by_default():
+    assert _verify("a blue dress")["out_of_context"] is False
+
+
+def test_a_cut_off_message_gets_the_agents_note_then_the_question():
+    note = "Looks like your message got cut off, let's finish it."
+    result = _verify("Blue dress for", note=note)
+    assert result["question"] == f"{note} {QUESTION_FOR_GAP['event']}"
+
+
+def test_a_cut_off_message_without_a_note_gets_the_fixed_one():
+    result = _verify("Blue dress for")
+    assert result["question"] == f"{CUT_OFF_NOTE} {QUESTION_FOR_GAP['event']}"
+
+
+def test_a_long_or_questioning_note_is_replaced_by_the_fixed_one():
+    for bad in ("x" * 121, "Did you mean a party?"):
+        result = _verify("Blue dress for", note=bad)
+        assert result["question"].startswith(CUT_OFF_NOTE)
+
+
+def test_a_note_on_a_complete_message_is_dropped():
+    result = _verify("blue dress", note="Looks like it got cut off.")
+    assert "cut off" not in result["question"]
+
+
+def test_the_fallback_also_notes_a_cut_off_message():
+    result = fallback_result(score_request("Blue dress for"), "Blue dress for")
+    assert result["question"] == f"{CUT_OFF_NOTE} {QUESTION_FOR_GAP['event']}"

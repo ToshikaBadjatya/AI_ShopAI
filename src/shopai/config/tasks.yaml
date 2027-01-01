@@ -98,19 +98,27 @@ review_recommendation_task:
 
 clarification_task:
   description: >
-    MODE: act. The shopper's latest message: "{shopping_request}".
-    Follow your how-to-clarify skill, and open one of its components with
-    load_clarification_reference only when you need it.
-    For each of event, outfit_type,
-    colors, silhouette and accessories, say whether the shopper stated it,
-    quoting their exact words as evidence, or whether it is missing. Finish
-    with one question about the heaviest missing category - set
-    question_category to the category it asks about - or leave the question
-    empty when nothing essential is missing.
+    The shopper's latest message: "{shopping_request}".
+
+    Step 1, before anything else and before you call any tool: decide whether
+    the message has anything to do with clothes, styling or shopping. If it
+    has nothing to do with them, set out_of_context to true, leave every
+    finding missing, ask nothing, and stop here. Also in this step, check
+    whether the message looks cut off (it stops mid-sentence, like "blue dress
+    for"). If it does, put one short, friendly sentence in note saying so, and
+    carry on to step 2.
+
+    Step 2, only if it is about shopping: follow your how-to-clarify skill, and
+    open one of its components with load_clarification_reference only when you
+    need it. For each of event, outfit_type, colors, silhouette and
+    accessories, say whether the shopper stated it, quoting their exact words
+    as evidence, or whether it is missing. Finish with one question about the
+    heaviest missing category - set question_category to the category it asks
+    about - or leave the question empty when nothing essential is missing.
   expected_output: >
     A ClarificationAssessment: one finding per category (status stated or
-    missing, with value and exact evidence), one question, and an optional
-    suggestion.
+    missing, with value and exact evidence), one question, an optional
+    suggestion, out_of_context, and an optional note.
 
 write_judge_task:
   description: >

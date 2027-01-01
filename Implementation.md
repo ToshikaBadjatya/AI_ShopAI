@@ -89,3 +89,9 @@ Decisions 2027-01-01: act = the existing clarification; the write runs after the
 - [x] Tests first: tests/test_write_memory.py, tests/test_write_judge_task.py
 - [x] src/shopai/write_memory.py, Judge.md, write_judge_task, MODE_* prompts, Shopai.judge_writes and schedule_write, call in flow.assess_clarity
 - [ ] Review Judge.md; signed-in live run; restart the API
+
+## Clarifier prompt: out of context, cut-off messages, judge off (built, checked live)
+Decisions 2027-01-02: the write judge is off (flow no longer calls schedule_write) but its code is kept; out of context = agent flags, code confirms; a cut-off message gets a friendly note and the question in one reply.
+- [x] clarification.py (out_of_context, note, DANGLING_WORDS), prompts in agents.yaml and tasks.yaml, flow and app.py mapping
+- [x] Live: weather in Paris refused as out of context; "Blue dress for" gets the note plus "What's the occasion?"
+- [ ] Android rendering of the out-of-scope line not checked

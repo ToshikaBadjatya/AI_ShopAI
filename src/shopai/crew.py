@@ -439,7 +439,7 @@ class Shopai():
                 raise ValueError("the clarifier returned no structured output")
             return verify_assessment(assessment, user_text, keyword=keyword)
         except Exception:
-            return fallback_result(keyword)
+            return fallback_result(keyword, user_text)
 
     # ==================================================================
     # Controller

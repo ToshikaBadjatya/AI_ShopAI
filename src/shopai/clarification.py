@@ -19,6 +19,7 @@ from shopai.clarity import (
     asks_for_choice,
     tier_for_score,
 )
+from shopai.vocabulary import DANGLING_WORDS, FASHION_TERMS, OCCASION_TERMS
 
 Category = Literal["event", "outfit_type", "colors", "silhouette", "accessories"]
 
@@ -48,6 +49,12 @@ class ClarificationAssessment(BaseModel):
         None, description="The category the question asks about; it must be one still missing."
     )
     suggestion: str = Field("", description="Optional hint from the profile, e.g. 'you usually like linen'.")
+    out_of_context: bool = Field(
+        False, description="True only when the message has nothing to do with clothes, styling or shopping."
+    )
+    note: str = Field(
+        "", description="One short, friendly sentence when the message looks cut off, e.g. 'Looks like your message got cut off.'"
+    )
 
 
 # Words that name nothing. "I need an outfit" specifies no outfit type - the
@@ -62,8 +69,32 @@ GENERIC_WORDS = {
 }
 
 
+OUT_OF_CONTEXT_MESSAGE = "This is out of context. I can help with outfits and shopping."
+CUT_OFF_NOTE = "It looks like your message got cut off."
+MAX_NOTE_LENGTH = 120
+
+
 def _normal(text: str) -> str:
     return " ".join(re.findall(r"[a-z0-9'-]+", text.lower()))
+
+
+def _cut_off(text: str) -> bool:
+    words = _normal(text).split()
+    return bool(words) and words[-1] in DANGLING_WORDS
+
+
+def _with_cut_off_note(text: str, note: str, question: str) -> str:
+    """A message that stops mid-sentence gets a friendly note before the question.
+
+    The agent's note is used only when it is one short statement; anything
+    else, or none, is the fixed note. A complete message never gets one.
+    """
+    if not _cut_off(text):
+        return question
+    note = note.strip()
+    if not note or len(note) > MAX_NOTE_LENGTH or "?" in note:
+        note = CUT_OFF_NOTE
+    return f"{note} {question}"
 
 
 def verify_assessment(
@@ -108,8 +139,19 @@ def verify_assessment(
     if promoted:
         tier = "high"
 
+    # The agent can say "not about shopping"; code agrees only when nothing in
+    # the text is about clothes, so a real request can never be refused.
+    out_of_context = (
+        assessment.out_of_context
+        and not present
+        and not set(_normal(user_text).split()) & (FASHION_TERMS | OCCASION_TERMS)
+    )
+
     question = ""
-    if tier != "high":
+    if out_of_context:
+        tier = "low"
+        question = OUT_OF_CONTEXT_MESSAGE
+    elif tier != "high":
         gap = next(d for d in GAP_ORDER if d in missing)
         asked = assessment.question.strip()
         # The agent's wording is used only when its question targets something
@@ -117,6 +159,7 @@ def verify_assessment(
         # on a rejected finding, or one that re-asks a known category, is not.
         trusted = asked and not dropped and assessment.question_category in missing
         question = asked if trusted else QUESTION_FOR_GAP[gap]
+        question = _with_cut_off_note(user_text, assessment.note, question)
 
     return {
         "tier": tier,
@@ -129,14 +172,15 @@ def verify_assessment(
         "promoted": promoted,
         "wants_choice": asks_for_choice(user_text),
         "question": question,
+        "out_of_context": out_of_context,
         "source": "agent",
     }
 
 
-def fallback_result(keyword: dict) -> dict:
+def fallback_result(keyword: dict, user_text: str = "") -> dict:
     """The keyword scorer's verdict plus a templated question, for when the agent fails."""
     question = ""
     if keyword["tier"] != "high":
         gap = next(d for d in GAP_ORDER if d in keyword["missing"])
-        question = QUESTION_FOR_GAP[gap]
-    return {**keyword, "question": question, "source": "fallback"}
+        question = _with_cut_off_note(user_text, "", QUESTION_FOR_GAP[gap])
+    return {**keyword, "question": question, "out_of_context": False, "source": "fallback"}
