@@ -86,10 +86,10 @@ def test_a_continued_run_reuses_the_supplied_run_id():
     assert passed.kwargs["run_id"] == "run-1"
 
 
-def test_compaction_is_attempted_after_the_turn():
+def test_a_finished_turn_does_not_touch_a_conversation_store():
+    """There is no conversation memory to compact; the turn just answers."""
     with patch("shopai.api.app.Shopai") as shopai, \
-         patch("shopai.api.app.memory") as mem, \
-         patch("shopai.api.app.user_id_from_token", return_value="user-1"):
+         patch("shopai.api.app.memory") as mem:
         shopai.return_value.run_validation.return_value = {
             "allowed": True, "rejection": "", "message": "", "findings": {}
         }
@@ -97,28 +97,6 @@ def test_compaction_is_attempted_after_the_turn():
             "recommendations": [], "summary": "What's the occasion?",
             "raw": "", "run_id": "run-1", "clarity": {"tier": "low"},
         }
-        client.post(
-            "/outfit/plan/regular",
-            json={"prompt": "help me with my style", "userToken": "tok"},
-        )
-
-    mem.conversation.compact.assert_called_once_with("user-1", "run-1")
-
-
-def test_a_compaction_failure_does_not_cost_the_user_their_answer():
-    """Mem0 raises outright when MEM0_API_KEY is unset. Housekeeping must not
-    turn into a 500."""
-    with patch("shopai.api.app.Shopai") as shopai, \
-         patch("shopai.api.app.memory") as mem, \
-         patch("shopai.api.app.user_id_from_token", return_value="user-1"):
-        shopai.return_value.run_validation.return_value = {
-            "allowed": True, "rejection": "", "message": "", "findings": {}
-        }
-        shopai.return_value.run_master_recommendation.return_value = {
-            "recommendations": [], "summary": "What's the occasion?",
-            "raw": "", "run_id": "run-1", "clarity": {"tier": "low"},
-        }
-        mem.conversation.compact.side_effect = RuntimeError("Mem0 is not configured.")
         response = client.post(
             "/outfit/plan/regular",
             json={"prompt": "help me with my style", "userToken": "tok"},
@@ -126,6 +104,7 @@ def test_a_compaction_failure_does_not_cost_the_user_their_answer():
 
     assert response.status_code == 200
     assert _final(response)["message"] == "What's the occasion?"
+    assert not [call for call in mem.mock_calls if "conversation" in str(call)]
 
 
 def test_an_expired_session_token_does_not_500_the_plan():

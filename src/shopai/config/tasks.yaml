@@ -98,7 +98,7 @@ review_recommendation_task:
 
 clarification_task:
   description: >
-    The shopper's latest message: "{shopping_request}".
+    MODE: act. The shopper's latest message: "{shopping_request}".
     Follow your how-to-clarify skill, and open one of its components with
     load_clarification_reference only when you need it.
     For each of event, outfit_type,
@@ -111,6 +111,18 @@ clarification_task:
     A ClarificationAssessment: one finding per category (status stated or
     missing, with value and exact evidence), one question, and an optional
     suggestion.
+
+write_judge_task:
+  description: >
+    The shopper's latest message: "{shopping_request}".
+    You are in judge mode. Decide which statements about the shopper are worth
+    remembering, following these rules exactly:
+
+    {judge_rules}
+  expected_output: >
+    A WriteJudgement: one item per statement considered, each with store, key,
+    value, the shopper's exact words as evidence, a keep or skip verdict and a
+    reason. An empty list when there is nothing to remember.
 
 controller_design_task:
   description: >

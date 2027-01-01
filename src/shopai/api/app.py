@@ -272,27 +272,6 @@ async def _guard(prompt: str) -> tuple[dict, Optional[PlanResponse]]:
 # Endpoints
 # ---------------------------------------------------------------------------
 
-def _compact_if_full(run_id: str, access_token: str) -> None:
-    """Fold the conversation down if it has filled the context window.
-
-    compact() decides for itself whether the threshold has been crossed; this
-    only has to ask. Failures are swallowed on purpose - compaction is
-    housekeeping, and Mem0 raises outright when MEM0_API_KEY is unset, which
-    must not cost the user their answer.
-    """
-    if not access_token:
-        return
-
-    user_id = user_id_from_token(access_token)
-    if not user_id:
-        return
-
-    try:
-        memory.conversation.compact(user_id, run_id)
-    except Exception:
-        pass
-
-
 def _spawn(job: Callable[[], None]) -> None:
     """Run a job off the request. A seam, so tests can run it inline.
 
@@ -460,8 +439,6 @@ def _run_job(
         )
         response.runId = acted_on
         response.steps = [StepStatus(**s) for s in _steps(acted_on)]
-
-        _compact_if_full(acted_on, token)
 
         # A reply that is only a message because the request was unclear is the
         # clarifier's question; anything else is the plan envelope, whatever it holds.

@@ -59,3 +59,14 @@ You specialize in generating visual outfit previews. Follow these rules strictly
 """
 
 VISUALIZE_PROMPT_TEMPLATE = """{input}"""
+
+MODE_JUDGE = """MODE: judge. Read the shopper's message and decide which statements about
+the shopper are worth remembering, using the rules given. Quote exact words as
+evidence. You do not save anything in this mode."""
+
+MODE_SAVE = """MODE: save. Your answer is already in the write format (store, key, value,
+evidence, verdict). Code checks and stores each kept item; never try to store
+anything yourself."""
+
+MODE_ACT = """MODE: act. Follow your how-to-clarify skill: ask one question about the
+heaviest missing category, or pass the request on when it is clear."""

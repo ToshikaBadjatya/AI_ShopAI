@@ -8,6 +8,7 @@ Updated: 2027-01-01
 - Supabase: `user_memory` was rebuilt; `conversations` and `conversation` do not exist. Mem0 tool catalog holds all 14 tools.
 
 ## Tasks completed
+- **Mem0 conversation memory removed.** `memory.conversation`, `compact` and the after-plan compaction call are gone. Scenario, task, tool, memories and profile stores are unchanged and covered by `tests/test_memory_stores.py`. Stale comments about `memory.conversation` remain in `crew.py` (disabled transcript hooks). `calculate_context_usage` is now unused.
 - **how-to-clarify skill built (Feature_List P26, `partial`).** `src/shopai/skills/how-to-clarify/` (index plus four references), the loader tool, `recall_memories`, `get_user_profile` on `fetch_user_context`, `verified_user_id` for Mem0 reads, the skill attached to the clarifier, timing log per clarifier run. Review gaps logged as G12.
 - **Conversation-history tool removed from the clarifier.** `GetConversationHistoryTool` is deleted; it is out of the tool registry, the clarifier's tool list, its pin in `_clarifier_tool_names` and the clarification task text. The clarifier now has two tools (`lookup_category_terms`, `get_user_profile`). The Mem0 tool catalog still holds a stale `get_conversation_history` entry (the sync only adds); selection ignores it because it only picks from the registry. `memory.conversation.compact` is still called after each plan and still idle.
 - **Budget removed** from the profile (DB columns via migration 0006, server code, API and page).
@@ -57,7 +58,7 @@ Updated: 2027-01-01
 - [src/shopai/api/app.py](src/shopai/api/app.py), [tests/test_api_profile.py](tests/test_api_profile.py): profile endpoints and tests
 - Android: `ProfileScreen.kt`, `ProfileViewModel.kt`, `ProfileFields.kt` (new), `Models.kt`, `ShopAIApiService.kt`, `Session.kt`, `NavGraph.kt`, `RetrofitClient.kt` (Authorization redacted in the log)
 - [src/shopai/memory/__init__.py](src/shopai/memory/__init__.py): registers it; Feature_List P24, Implementation.md and ARCHITECTURE.md updated
-- [src/shopai/memory/conversation_memory.py](src/shopai/memory/conversation_memory.py): Supabase transcript code commented out
+- `src/shopai/memory/conversation_memory.py` deleted (Mem0 conversation memory removed), with its two test files; `memory/__init__.py` and `api/app.py` (`_compact_if_full`) updated; `tests/test_memory_stores.py` added (new)
 - [src/shopai/crew.py](src/shopai/crew.py): `_append_turn` and `_run_text` commented out
 - [src/shopai/tools/clarification_tools.py](src/shopai/tools/clarification_tools.py): history tool returns empty text
 - [src/shopai/memory/tool_memory.py](src/shopai/memory/tool_memory.py): `names()`
@@ -88,6 +89,7 @@ Updated: 2027-01-01
 - P22 is `stub`, not `built`: the code exists but is disabled.
 
 ## Open questions
+0. `src/shopai/skills/how-to-clarify/SKILL.md` is now `CLARIFY_SKILL.md` in the last commit. CrewAI finds a skill only by the name `SKILL.md`, so the clarifier currently loads no skill and 4 tests in `tests/test_clarifier_skill.py` fail. Rename it back?
 0. G12: how should a multi-turn clarification accumulate while the transcript is off, and should the agent's `suggestion` be returned to the shopper?
 0. Should the Android HTTP log stop printing bodies (or be debug-only) now that they hold personal fields?
 1. Is `0004_drop_conversations.sql` meant to be applied? Both tables are already gone, and the CLI lists 0004 as pending.
@@ -96,6 +98,9 @@ Updated: 2027-01-01
 4. Can the `user_memory` rows be restored from a Supabase backup?
 5. manageMemories scores: a paraphrase, an opposite meaning and a different colour all score 0.49-0.51, so a score cannot decide a merge. Keep keys as the identity and let scores only link (recommended), or add a small model check?
 6. [Implementation.md](Implementation.md) still describes the streaming work as in progress, with unticked steps. Is that accurate?
+
+## Write task (latest)
+Built the clarifier write task (P27): judge in the background, code-checked save. Files: src/shopai/write_memory.py, skills/how-to-clarify/Judge.md, crew.py (judge_writes, schedule_write), flow.py, prompts.py, tasks.yaml. The fact-cue gate was removed 2027-01-02, so every signed-in message gets a background judge call. Suite: 498 passed, 4 failed (CLARIFY_SKILL.md rename). Not run live; the API must be restarted.
 
 ## Next step
 Sign in on a device, save the profile page and reopen it to confirm the round trip. Then wire `fetch_user_context` into the flow's inputs after the JWT signature is checked. Before that:

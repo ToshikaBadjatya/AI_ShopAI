@@ -186,33 +186,32 @@ def validator_tools() -> list[BaseTool]:
 # explain back to whoever asked.
 REJECTION_MESSAGES = {
     "needs_clarification": "I cannot understand your request.",
-        "not_allowed": "I'm not allowed to give these answers.",
-
-    "out_of_scope": "This is a shopping bot, I cannot help with that request.",
+    "not_allowed": "I'm not allowed to give these answers.",
 }
 
-def validate_request(prompt: str) -> dict:
-    """Run every registered check and answer one question: does this pass?
 
-    The guardrail no longer names what a request is, nor whether it is specific
-    enough - both judgements belong downstream. A vague request is not refused
-    here; it is scored by `shopai.clarity` and routed to a workflow that can
-    handle vagueness. All this decides is safety and scope.
+def validate_request(prompt: str) -> dict:
+    """Refuse harmful requests, and nothing else.
+
+    Whether a request is about clothes, and whether it is specific enough, are
+    the clarification agent's questions, not the guardrail's: an off-topic or
+    vague request passes here and is handled by `shopai.clarity` and the
+    clarifier. Only the harm check runs, and if it breaks the request is
+    refused - a broken check must not wave anything through.
 
     Returns:
         {"allowed": bool,
-         "rejection": "" | "not_allowed" | "out_of_scope" | "needs_clarification",
+         "rejection": "" | "not_allowed" | "needs_clarification",
          "message": "...",        # what the user sees; empty when allowed
          "reason": "...",         # diagnostic, never shown
          "clarification": "...",  # follow-up question, when there is one
-         "findings": {tool_name: parsed_output, ...}}
+         "findings": {"flag_inappropriate": parsed_output}}
     """
     findings: dict[str, dict] = {}
-    for tool in validator_tools():
-        try:
-            findings[tool.name] = json.loads(tool._run(prompt))
-        except Exception as exc:  # a broken check must not wave a request through
-            findings[tool.name] = {"error": str(exc)}
+    try:
+        findings["flag_inappropriate"] = json.loads(InappropriateFlagTool()._run(prompt))
+    except Exception as exc:
+        findings["flag_inappropriate"] = {"error": str(exc)}
 
     def blocked(rejection: str, reason: str, clarification: str = "") -> dict:
         return {
@@ -231,26 +230,18 @@ def validate_request(prompt: str) -> dict:
             "What are you shopping for?",
         )
 
-    flagged = findings.get("flag_inappropriate", {})
+    flagged = findings["flag_inappropriate"]
+    if "error" in flagged:
+        return blocked("not_allowed", "The harm check failed, so the request was refused.")
     if flagged.get("flagged"):
         categories = ", ".join(flagged.get("categories", [])) or "disallowed content"
         return blocked("not_allowed", f"The request involves {categories}.")
-
-    intent_check = findings.get("intent_validator", {})
-    relevance = findings.get("relevance_finder", {})
-
-    if intent_check.get("intent") == "other_domain" or relevance.get("verdict") == "irrelevant":
-        competing = ", ".join(relevance.get("competing_signals", [])) or "another topic"
-        return blocked(
-            "out_of_scope",
-            f"That reads as a question about {competing}, not styling or shopping.",
-        )
 
     return {
         "allowed": True,
         "rejection": "",
         "message": "",
-        "reason": "Passed the guardrail; handing over to the master agent.",
+        "reason": "Passed the guardrail; handing over to the clarifier.",
         "clarification": "",
         "findings": findings,
     }

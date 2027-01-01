@@ -15,7 +15,9 @@ from crewai.agents.agent_builder.base_agent import BaseAgent
 from shopai.clarity import score_request
 from shopai.llm import default_llm, llm_for, quick_llm
 from shopai.memory import memory
+from shopai.memory.user_memory import verified_user_id
 from shopai.prompts import (
+    MODE_JUDGE,
     PLANNING_PROMPT_TEMPLATE,
     PLANNING_SYSTEM_TEMPLATE,
     RECOMMENDATION_SYSTEM_TEMPLATE,
@@ -28,6 +30,7 @@ from shopai.clarification import ClarificationAssessment, fallback_result, verif
 from shopai.controller import run_scenario
 from shopai.flow import RecommendationFlow
 from shopai.runs import RunCancelled
+from shopai.write_memory import WriteJudgement, apply_judgement
 from shopai.scenario import DEFAULT_FINAL_OUTPUT_SHAPE as DEFAULT_SHAPE, StepVerdict, ensure_scenario
 from shopai.tools.clarification_tools import clarification_context_tools
 from shopai.tools.registry import select_tools
@@ -339,6 +342,53 @@ class Shopai():
         except Exception:
             return None
         return [tool.name for tool in chosen]
+
+    def judge_writes(self, user_text: str) -> WriteJudgement:
+        """Judge mode: which statements in the message are worth remembering.
+
+        The agent only judges; shopai.write_memory checks and stores. Any
+        failure is an empty judgement, so nothing is saved.
+        """
+        try:
+            rules = (SKILLS_DIR / "how-to-clarify" / "Judge.md").read_text()
+            agent = self.clarification_agent(tool_names=[])
+            task = Task(
+                config=self.tasks_config['write_judge_task'],  # type: ignore[index]
+                agent=agent,
+                output_pydantic=WriteJudgement,
+            )
+            result = Crew(
+                agents=[agent], tasks=[task], process=Process.sequential, verbose=False,
+            ).kickoff(inputs={
+                "shopping_request": user_text,
+                "judge_rules": f"{MODE_JUDGE}\n\n{rules}",
+            }).pydantic
+            return result if result is not None else WriteJudgement()
+        except Exception:
+            logger.warning("write judge failed", exc_info=False)
+            return WriteJudgement()
+
+    def schedule_write(self, user_text: str, access_token: str) -> threading.Thread | None:
+        """Judge, then save, in the background: the shopper's answer never waits.
+
+        Only a verified user gets a judge call. Returns the thread, or None when nothing was scheduled.
+        """
+        if not access_token or not user_text.strip():
+            return None
+        user_id = verified_user_id(access_token)
+        if not user_id:
+            return None
+
+        def job() -> None:
+            try:
+                judgement = self.judge_writes(user_text)
+                apply_judgement(judgement, user_text, user_id, access_token)
+            except Exception:
+                logger.warning("write job failed", exc_info=False)
+
+        thread = threading.Thread(target=job, name="write-memory", daemon=True)
+        thread.start()
+        return thread
 
     def run_clarification(
         self, prompt: str, user_text: str, run_id: str = "", access_token: str = "",

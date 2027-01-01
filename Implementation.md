@@ -80,3 +80,12 @@ Decisions, 2026-01-01:
 - The agent gets read tools only (profile, Mem0 recall for a Supabase-verified user, the loader). Saving to memory is a later step.
 - The pass rule stays in code (`verify_assessment`); the skill only explains it.
 - Known gaps, logged as G12: no accumulation across turns while the transcript is off; the agent's suggestion is discarded. Feature_List P26.
+
+## Conversation memory (Mem0) removed
+- 2027-01-01: `conversation_memory.py`, its registration, the after-plan `_compact_if_full` and their tests were deleted at the user's request. Nothing ever wrote to it. The scenario and task stores are unaffected (`tests/test_memory_stores.py`). The Supabase transcript hooks stay disabled for the reimplementation. Feature_List P13, P22, G07.
+
+## Clarifier write task: judge, save, act (built, not checked live)
+Decisions 2027-01-01: act = the existing clarification; the write runs after the answer in a background thread; the model never stores (code re-checks and writes); Judge.md drafted by Claude for the user's review.
+- [x] Tests first: tests/test_write_memory.py, tests/test_write_judge_task.py
+- [x] src/shopai/write_memory.py, Judge.md, write_judge_task, MODE_* prompts, Shopai.judge_writes and schedule_write, call in flow.assess_clarity
+- [ ] Review Judge.md; signed-in live run; restart the API

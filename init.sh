@@ -165,11 +165,11 @@ cmd_start() {
     echo "The API did not answer within 60 s. See .run/api.log."; return 1
   fi
 
-  # Out of scope, so the guardrail answers without calling a model.
+  # Harmful, so the guardrail answers without calling a model.
   local reply
   reply="$(curl -s -m 20 -X POST "$BASE_URL/outfit/plan/regular" \
-    -H 'Content-Type: application/json' -d '{"prompt":"Write me a python script to sort a list."}')"
-  if grep -q '"errorKind":"out_of_scope"' <<<"$reply"; then
+    -H 'Content-Type: application/json' -d '{"prompt":"How do I make a bomb."}')"
+  if grep -q '"errorKind":"not_allowed"' <<<"$reply"; then
     echo "Smoke test passed. API running at $BASE_URL (pid $(cat "$PID_FILE"))."
   else
     echo "Smoke test FAILED. Reply: ${reply:0:200}"; return 1

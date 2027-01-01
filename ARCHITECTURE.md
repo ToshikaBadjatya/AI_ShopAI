@@ -18,7 +18,7 @@ flowchart LR
     Ctl -->|designs steps| Register[Task Register tool]
     Register --> ScenMem[(Scenario memory)]
     Ctl -.->|builds context| Context[Context Builder]
-    Context -.-> ConvMem[(Conversation memory - disabled)]
+    Context -.-> ConvMem[(Conversation transcript - disabled)]
     Context -.-> UserMem[(User memory)]
 
     ScenMem -->|runs steps in series or parallel| Plan[Planning Agent]
@@ -156,7 +156,7 @@ The Context Builder tool from the target design is not built yet. Today the cont
 | Memory | Holds | Lifetime | Store |
 |---|---|---|---|
 | User | Profile, sizing, preferences, cultural context (`user_memory`). The plan flow does not load it yet; only the clarifier's `get_user_profile` tool reads it | Across sessions | Supabase (Postgres with row level security) |
-| Conversation | Disabled until it is reimplemented. The Supabase `conversations` transcript code is commented out (migration 0004 drops the table; written, not applied). The Mem0 summary and compaction code remains, but nothing writes to it yet. Per-user data in Mem0 needs a verified `user_id` first (the JWT subject is not signature-checked) | Per conversation | None for now (Mem0 code kept) |
+| Conversation | Disabled until it is reimplemented. The Supabase `conversations` transcript code is commented out (migration 0004 drops the table; written, not applied). The Mem0 conversation memory (summary and compaction) was removed on 2027-01-01 | Per conversation | None for now |
 | Memories | Typed per-user facts the assistant learns (rejected suggestions, cultural context, body persona, clarification answers, style, colors, budget and others), one sentence each with type, key, source and `last_updated`. Matched exactly by type and key and by meaning; a newer statement updates an older one, and reads put the newest first. Built as `memory.memories`, not yet used by the flow | Across sessions | Mem0 |
 | Persistent user info | The saved profile read and written by category (body, clothing, colors, preferences, identity, other): type-checked partial saves, `fetch_user_context` for known facts, missing fields and prompt sentences, and one getter per category. Facts the agent learns are saved once at the end of a run, user-stated only; the profile is read once per run. Built as `memory.persistent_user_info`; the app reaches it through `GET /profile` and `POST /profile/update` (Bearer token), not yet used by the flow | Across sessions | Supabase (`user_memory`) |
 | Clarifier skill | `how-to-clarify` (src/shopai/skills): a short always-on index and four references the Styling Clarifier opens on demand (when to fetch preferences, what to fetch, how to ask, when it is good enough). Its read tools: word lookup, saved profile, Mem0 recall for a Supabase-verified user, and the reference loader. The pass decision stays in code | Per run | Files in the repo |

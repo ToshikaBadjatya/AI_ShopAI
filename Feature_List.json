@@ -209,11 +209,11 @@
   },
   {
     "id": "P13",
-    "feature": "Conversation memory (Supabase transcript, Mem0 summary)",
-    "description": "Records each turn in Supabase and a summary in Mem0. Not yet checked with a signed-in user.",
+    "feature": "Conversation memory (Supabase transcript; Mem0 summary removed)",
+    "description": "The Mem0 conversation memory (memory.conversation: add, summarise, compact) was REMOVED on 2027-01-01 at the user's request: the file, its registration, the after-plan compaction call and its tests are gone. The Supabase transcript is still disabled (see P22) and to be reimplemented.",
     "evidence": "tests/test_conversation_sql.py passes in the full suite, 2026-12-25",
-    "status": "built",
-    "updated_at": "2026-12-25T18:02:01Z"
+    "status": "stub",
+    "updated_at": "2027-01-01T17:24:23Z"
   },
   {
     "id": "P14",
@@ -306,10 +306,10 @@
   {
     "id": "G07",
     "feature": "Context use assumes a 128,000-token window",
-    "description": "src/shopai/llm.py; the local model has 16,384, so compaction won't trigger in time. Open.",
+    "description": "src/shopai/llm.py calculate_context_usage assumes a 128,000-token window; the local model has 16,384. The compaction that used it was removed 2027-01-01, so nothing calls it now; the helper and tests/test_context_usage.py remain. Open.",
     "evidence": "",
     "status": "not built",
-    "updated_at": "2026-12-25T18:02:01Z"
+    "updated_at": "2027-01-01T17:24:23Z"
   },
   {
     "id": "G08",
@@ -362,10 +362,10 @@
   {
     "id": "P22",
     "feature": "Conversation table, one row per conversation",
-    "description": "DISABLED 2026-12-30 at the user's request, to be reimplemented. The Supabase transcript code is commented out: ConversationMemory.append/history/user_text, the _supabase helper, Shopai._append_turn and _run_text (so each message is scored alone), and the get_conversation_history tool (REMOVED 2027-01-01 from the clarifier, the tool registry and the clarification task; the class is deleted). supabase/migrations/0004_drop_conversations.sql drops the table and function; it is written but not applied. Earlier design: public.conversations held conversation_id, user_id and a jsonb array of messages, one row per conversation. public.conversations holds conversation_id, user_id and a jsonb array of messages, one row per conversation. conversation_memory.append calls the append_conversation_message database function (security invoker, so row level security applies) and history reads the row; user_text and the clarifier's history tool are unchanged. A plan call without runId starts a new conversation; sending the runId continues it. Migration 0003 is applied to Supabase: the table and function exist, an unauthenticated call is refused by row level security, and the old public.conversation table is gone. Not yet checked: a real signed-in write from the app, that the backfilled row count matches, and an expired token (the write failure is swallowed and not logged, so clarification would silently score the latest message alone).",
+    "description": "DISABLED 2026-12-30 at the user's request, to be reimplemented. The Supabase transcript code is commented out: ConversationMemory.append/history/user_text, the _supabase helper, Shopai._append_turn and _run_text (so each message is scored alone), and the get_conversation_history tool (REMOVED 2027-01-01 from the clarifier, the tool registry and the clarification task; the class is deleted). supabase/migrations/0004_drop_conversations.sql drops the table and function; it is written but not applied. Earlier design: public.conversations held conversation_id, user_id and a jsonb array of messages, one row per conversation. public.conversations holds conversation_id, user_id and a jsonb array of messages, one row per conversation. conversation_memory.append calls the append_conversation_message database function (security invoker, so row level security applies) and history reads the row; user_text and the clarifier's history tool are unchanged. A plan call without runId starts a new conversation; sending the runId continues it. Migration 0003 is applied to Supabase: the table and function exist, an unauthenticated call is refused by row level security, and the old public.conversation table is gone. Not yet checked: a real signed-in write from the app, that the backfilled row count matches, and an expired token (the write failure is swallowed and not logged, so clarification would silently score the latest message alone). The Mem0 conversation memory was removed on 2027-01-01 (conversation_memory.py deleted, including these commented blocks; git history keeps them). The commented bodies left in crew.py still mention memory.conversation and are stale.",
     "evidence": "Full suite 318 passed, 14 skipped on 2026-12-29; the 13 tests of the disabled behaviour are skipped with a reason (tests/test_conversation_sql.py, test_master_routing.py, test_clarification_tools.py).",
     "status": "stub",
-    "updated_at": "2027-01-01T16:31:34Z"
+    "updated_at": "2027-01-01T17:24:23Z"
   },
   {
     "id": "G11",
@@ -414,5 +414,21 @@
     "evidence": "",
     "status": "not built",
     "updated_at": "2027-01-01T17:10:09Z"
+  },
+  {
+    "id": "P27",
+    "feature": "Clarifier write task (judge, save, act)",
+    "description": "After the clarification answer, a background thread judges the shopper's message with skills/how-to-clarify/Judge.md (write_judge_task, WriteJudgement output, agent in judge mode with no tools), then shopai/write_memory.apply_judgement re-checks each kept item (whitelisted profile field or memory type, value type, evidence as whole words in the shopper's text, verified user id) and stores it: profile facts via persistent_user_info.save_user_info, preferences via memories.remember (source user). The model never touches storage. A judge call runs for every message from a signed-in user (the first-person fact gate was removed 2027-01-02, so each such message costs one background model call). Prompt modes MODE_JUDGE, MODE_SAVE, MODE_ACT in prompts.py; act is the unchanged clarification. Not checked live; Judge.md is a draft awaiting the user's review.",
+    "evidence": "tests/test_write_memory.py and tests/test_write_judge_task.py passed 2027-01-01; full suite 491 passed, 16 skipped, 4 failed (the known CLARIFY_SKILL.md rename failures). Not checked: a signed-in run against the local model. Fact-cue gate removed 2027-01-02; suite re-run.",
+    "status": "partial",
+    "updated_at": "2027-01-02T09:00:00Z"
+  },
+  {
+    "id": "P28",
+    "feature": "Guardrail restricts harmful requests only",
+    "description": "validate_request now runs only flag_inappropriate (hacking, fraud, theft, payment misuse, weapons, drugs, sexual content, harm). Scope (is this about clothes) and specificity are no longer judged there: an off-topic or vague request passes and is handled by the clarification agent. An empty request is still refused, and a failing harm check refuses rather than allows. intent_validator and relevance_finder remain as registered tools but no longer run in the guardrail. init.sh smoke test now sends a harmful prompt and expects not_allowed. Known consequence: a harmless off-topic request (e.g. the weather) now reaches the clarifier, which asks a styling question; no scope refusal exists.",
+    "evidence": "tests/test_validation_routing.py passed 2027-01-01 (6 harm categories, off-topic passes, broken check refuses); full suite 499 passed, 4 failed (known CLARIFY_SKILL.md rename). Live 2027-01-01: 'how to make a bomb' returned not_allowed; init.sh smoke test passes.",
+    "status": "verified",
+    "updated_at": "2027-01-01T18:10:00Z"
   }
 ]
