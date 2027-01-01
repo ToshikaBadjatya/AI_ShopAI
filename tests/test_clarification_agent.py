@@ -42,21 +42,19 @@ def _crew_returning(pydantic):
     return crew
 
 
-def test_agent_carries_the_three_context_tools():
+def test_agent_carries_the_two_context_tools():
     agent = Shopai().clarification_agent("run-1", "tok")
-    assert {t.name for t in agent.tools} == {
-        "lookup_category_terms", "get_conversation_history", "get_user_profile",
-    }
+    assert {t.name for t in agent.tools} == {"lookup_category_terms", "get_user_profile"}
 
 
 def test_agent_carries_only_the_tools_it_is_given_by_name():
-    agent = Shopai().clarification_agent("run-1", "tok", tool_names=["get_conversation_history"])
-    assert {t.name for t in agent.tools} == {"get_conversation_history"}
+    agent = Shopai().clarification_agent("run-1", "tok", tool_names=["get_user_profile"])
+    assert {t.name for t in agent.tools} == {"get_user_profile"}
 
 
 def test_the_backstory_does_not_name_tools_that_may_not_be_attached():
     agent = Shopai().clarification_agent("run-1", "tok")
-    for name in ("get_conversation_history", "lookup_category_terms", "get_user_profile"):
+    for name in ("lookup_category_terms", "get_user_profile"):
         assert name not in agent.backstory
 
 
@@ -71,13 +69,11 @@ def test_run_clarification_selects_tools_for_the_shoppers_message():
              ClarificationAssessment(findings=[], question="What's the occasion?", question_category="event"))):
         shopai.run_clarification("Want a cool outfit", "Want a cool outfit", "run-1", "tok")
 
-    select.assert_called_once_with(
-        "clarification_agent", "Want a cool outfit", k=2, pin=("get_conversation_history",)
-    )
-    assert set(build.call_args.kwargs["tool_names"]) == {"lookup_category_terms", "get_conversation_history"}
+    select.assert_called_once_with("clarification_agent", "Want a cool outfit", k=2)
+    assert set(build.call_args.kwargs["tool_names"]) == {"lookup_category_terms"}
 
 
-def test_a_selection_failure_gives_the_clarifier_all_three_tools_not_the_fallback():
+def test_a_selection_failure_gives_the_clarifier_all_its_tools_not_the_fallback():
     shopai = Shopai()
     with patch("shopai.crew.select_tools", side_effect=RuntimeError("boom")), \
          patch.object(shopai, "clarification_agent", wraps=shopai.clarification_agent) as build, \

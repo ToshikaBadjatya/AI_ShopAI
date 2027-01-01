@@ -24,7 +24,6 @@ from pydantic import BaseModel
 
 from shopai.memory import memory
 from shopai.tools.clarification_tools import (
-    GetConversationHistoryTool,
     GetUserProfileTool,
     LookupCategoryTermsTool,
 )
@@ -146,12 +145,6 @@ TOOL_REGISTRY: list[Tool] = [
         LookupCategoryTermsTool,
         "Deciding which of event, outfit_type, colors, silhouette or accessories a word "
         "in the shopper's message names.",
-        ["clarification_agent"],
-    ),
-    _entry(
-        GetConversationHistoryTool,
-        "Reading everything the shopper has said so far in this conversation, before "
-        "judging what they have stated.",
         ["clarification_agent"],
     ),
     _entry(

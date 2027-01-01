@@ -3,7 +3,7 @@ import json
 from unittest.mock import patch
 
 from shopai.tools.clarification_tools import (
-    GetConversationHistoryTool, GetUserProfileTool, LookupCategoryTermsTool,
+    GetUserProfileTool, LookupCategoryTermsTool,
     clarification_context_tools,
 )
 
@@ -27,28 +27,6 @@ def test_cool_is_not_reported_as_a_colour():
     assert out["words"][0]["exact"] == []
 
 
-@pytest.mark.skip(reason="Supabase transcript disabled until it is reimplemented")
-def test_history_returns_user_turns_only_for_the_bound_run():
-    with patch("shopai.tools.clarification_tools.memory") as mem:
-        mem.conversation.user_text.return_value = "I need a dress\nfor a wedding"
-        out = GetConversationHistoryTool(run_id="r1", access_token="tok")._run()
-    mem.conversation.user_text.assert_called_once_with("r1", access_token="tok")
-    assert "for a wedding" in out
-
-
-def test_history_without_a_token_is_empty_not_an_error():
-    """Review Focus 4: a guest has no transcript."""
-    out = json.loads(GetConversationHistoryTool(run_id="r1", access_token="")._run())
-    assert out["user_text"] == ""
-
-
-def test_history_read_failure_degrades_to_empty():
-    with patch("shopai.tools.clarification_tools.memory") as mem:
-        mem.conversation.user_text.side_effect = Exception("JWT expired")
-        out = json.loads(GetConversationHistoryTool(run_id="r1", access_token="tok")._run())
-    assert out["user_text"] == ""
-
-
 def test_profile_returns_only_styling_preferences():
     row = {"user_id": "u1", "preferred_pieces": ["kurta"], "colors_that_work": ["sage"],
            "preferred_styles": ["minimal"], "details": {"phone": "123"}}
@@ -63,6 +41,6 @@ def test_profile_without_a_token_is_empty():
     assert json.loads(GetUserProfileTool(access_token="")._run()) == {}
 
 
-def test_factory_returns_the_three_context_tools():
+def test_factory_returns_the_two_context_tools():
     names = {t.name for t in clarification_context_tools("r1", "tok")}
-    assert names == {"lookup_category_terms", "get_conversation_history", "get_user_profile"}
+    assert names == {"lookup_category_terms", "get_user_profile"}

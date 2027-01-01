@@ -121,7 +121,7 @@ def test_sync_missing_registers_every_tool_when_the_catalog_is_empty():
 
 AGENTS_YAML = Path(__file__).parent.parent / "src" / "shopai" / "config" / "agents.yaml"
 CLARIFIER = "clarification_agent"
-HISTORY = "get_conversation_history"
+PINNED = "lookup_category_terms"
 
 
 @pytest.fixture(autouse=True)
@@ -144,9 +144,11 @@ def test_every_entry_names_real_agents():
 def test_tools_for_returns_only_that_agents_tools():
     assert _names(tools_for("visualize_agent")) == ["outfit_visualizer"]
     assert {"outfit_product_scraper", "weather_by_location"} <= set(_names(tools_for("recommendation_agent")))
-    assert set(_names(tools_for(CLARIFIER))) == {
-        "lookup_category_terms", "get_conversation_history", "get_user_profile",
-    }
+    assert set(_names(tools_for(CLARIFIER))) == {"lookup_category_terms", "get_user_profile"}
+
+
+def test_no_tool_reads_the_conversation():
+    assert not [t.name for t in TOOL_REGISTRY if "conversation" in t.name]
 
 
 def test_the_validation_tools_belong_to_no_agent():
@@ -173,18 +175,18 @@ def test_select_tools_never_returns_a_tool_outside_the_agents_pool():
 
 
 def test_the_pinned_tool_comes_first_then_the_best_remaining_match():
-    with _ready_with(["get_user_profile", "lookup_category_terms", HISTORY]):
-        chosen = select_tools(CLARIFIER, "wedding dress", k=2, pin=(HISTORY,))
+    with _ready_with(["get_user_profile", "lookup_category_terms"]):
+        chosen = select_tools(CLARIFIER, "wedding dress", k=2, pin=(PINNED,))
 
-    assert _names(chosen) == [HISTORY, "get_user_profile"]
+    assert _names(chosen) == [PINNED, "get_user_profile"]
 
 
 def test_selection_still_fills_k_when_the_global_top_results_are_other_agents():
     ranking = ["outfit_visualizer", "weather_by_location", "plan_task", "lookup_category_terms"]
     with _ready_with(ranking) as mock_memory:
-        chosen = select_tools(CLARIFIER, "dress", k=2, pin=(HISTORY,))
+        chosen = select_tools(CLARIFIER, "dress", k=2, pin=(PINNED,))
 
-    assert _names(chosen) == [HISTORY, "lookup_category_terms"]
+    assert _names(chosen) == [PINNED, "get_user_profile"]
     # Asked for the whole catalog, so filtering afterwards cannot leave it short.
     assert mock_memory.tool.search.call_args.kwargs["k"] == len(TOOL_REGISTRY)
 

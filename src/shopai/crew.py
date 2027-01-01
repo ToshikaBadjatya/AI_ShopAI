@@ -244,7 +244,7 @@ class Shopai():
 
         Not a manager, so CrewAI lets it hold tools. No delegation: it has no
         one to hand work to. `tool_names` limits it to those tools, so the
-        prompt carries only their descriptions; None keeps all three.
+        prompt carries only their descriptions; None keeps all of them.
         """
         tools = clarification_context_tools(run_id, access_token)
         if tool_names is not None:
@@ -316,15 +316,13 @@ class Shopai():
         return validate_request(prompt)
 
     def _clarifier_tool_names(self, prompt: str) -> list[str] | None:
-        """The clarifier's tools for this message: history always, plus the best match.
+        """The clarifier's tools for this message: the two that fit it best.
 
         None means "all of them" - a selection that fails must not cost the
         shopper their question, so it never turns into the keyword fallback.
         """
         try:
-            chosen = select_tools(
-                "clarification_agent", prompt, k=2, pin=("get_conversation_history",)
-            )
+            chosen = select_tools("clarification_agent", prompt, k=2)
         except Exception:
             return None
         return [tool.name for tool in chosen]

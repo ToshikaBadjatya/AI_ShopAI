@@ -3,18 +3,19 @@ Updated: 2027-01-01
 
 ## State now
 - Branch `main`, last commit `43dde49`. Uncommitted: the PersistentUserInfo work (see *Files changed*); `persistent_memory.py`, migration 0005 and its test file are untracked.
-- Tests: `SUPABASE_URL=x SUPABASE_ANON_KEY=x uv run pytest` gives 433 passed, 23 skipped, 0 failed.
+- Tests: `SUPABASE_URL=x SUPABASE_ANON_KEY=x uv run pytest` gives 432 passed, 22 skipped, 0 failed.
 - Migration 0005 is applied to the linked Supabase project (0005, then 0006 dropped the three budget columns; six columns added remain).
 - Supabase: `user_memory` was rebuilt; `conversations` and `conversation` do not exist. Mem0 tool catalog holds all 14 tools.
 
 ## Tasks completed
+- **Conversation-history tool removed from the clarifier.** `GetConversationHistoryTool` is deleted; it is out of the tool registry, the clarifier's tool list, its pin in `_clarifier_tool_names` and the clarification task text. The clarifier now has two tools (`lookup_category_terms`, `get_user_profile`). The Mem0 tool catalog still holds a stale `get_conversation_history` entry (the sync only adds); selection ignores it because it only picks from the registry. `memory.conversation.compact` is still called after each plan and still idle.
 - **Budget removed** from the profile (DB columns via migration 0006, server code, API and page).
 - **Profile API and page built (Feature_List P25, `partial`).** `GET /profile`, `POST /profile/update` (map of fields, Bearer token) in `app.py`; Android page has gender and sizes, loads the saved profile, and saves only changed fields. Migration 0005 applied.
 - **PersistentUserInfo built (Feature_List P24, `partial`).** `memory.persistent_user_info`: `save_user_info`, `fetch_user_context` and six category getters over the `user_memory` table, with a user-id-matches-token check. Written tests first (44). Migration 0005 adds gender, city, country, sizes and budget columns; not applied. Not wired into the flow.
 - **Clarifier delay evaluated.** One request took 69.4s. The log has no timings inside the run, so the split is inferred: a cold local model (about 8s to load), several slow local LLM calls (`max_iter=4`), then Supabase and Mem0 calls around it. The 15s PostHog timeout is Mem0 telemetry and probably does not block.
 - **Context evaluation written** (chat only): what the controller needs from the conversation and the user, and the gaps. Findings: the saved profile never reaches the controller (`profile` is always `{}`), and budget, location and gender have no source.
 - **Mem0 isolation reviewed** (chat only). Mem0 holds no user data today. Before writing any, verify the JWT: `user_id_from_token` does not check the signature.
-- **Supabase transcript switched off (P22, now `stub`).** Commented out, not deleted: `ConversationMemory.append/history/user_text` and `_supabase`, `Shopai._append_turn` and `_run_text` (each message is scored alone), and the body of `GetConversationHistoryTool` (returns empty text). 13 tests of that behaviour are skipped with a reason, and `tests/test_conversation_sql.py` is skipped as a whole.
+- **Supabase transcript switched off (P22, now `stub`).** Commented out, not deleted: `ConversationMemory.append/history/user_text` and `_supabase`, `Shopai._append_turn` and `_run_text` (each message is scored alone), and `GetConversationHistoryTool` (since removed entirely, see below). 13 tests of that behaviour are skipped with a reason, and `tests/test_conversation_sql.py` is skipped as a whole.
 - **`user_memory` rebuilt** by running migration 0001 on the linked project. The rows it held are gone.
 - **Mem0 tool catalog:** `ToolMemory.names()` and `sync_missing_tools()` added. The background sync now only adds missing tools and never clears. The empty catalog was refilled once (14 tools, no duplicates).
 - **`./init.sh check` checks Mem0:** reports whether all registry tools are indexed. Warning only, never a failure.
@@ -24,7 +25,7 @@ Updated: 2027-01-01
 ## Verification steps
 | Check | Result |
 |---|---|
-| Full suite | 433 passed, 23 skipped |
+| Full suite | 432 passed, 22 skipped |
 | `tests/test_api_profile.py` | 17 passed |
 | Budget removal | migration 0006 applied: 0 budget columns left, RLS on, 4 policies, anon probe `200 []` |
 | `./gradlew assembleDebug` | compiles |

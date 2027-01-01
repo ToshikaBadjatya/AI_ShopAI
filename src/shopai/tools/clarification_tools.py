@@ -67,28 +67,6 @@ class NoInput(BaseModel):
     """This tool takes no arguments."""
 
 
-class GetConversationHistoryTool(BaseTool):
-    name: str = "get_conversation_history"
-    description: str = (
-        "Everything the shopper has said in this conversation so far (their "
-        "messages only, never yours). Read it before judging any category."
-    )
-    args_schema: Type[BaseModel] = NoInput
-    run_id: str = ""
-    access_token: str = ""
-
-    def _run(self) -> str:
-        # Supabase transcript disabled until it is reimplemented: no history to read.
-        # if not self.access_token or not self.run_id:
-        #     return json.dumps({"user_text": ""})
-        # try:
-        #     text = memory.conversation.user_text(self.run_id, access_token=self.access_token)
-        # except Exception:
-        #     text = ""
-        # return json.dumps({"user_text": text})
-        return json.dumps({"user_text": ""})
-
-
 class GetUserProfileTool(BaseTool):
     name: str = "get_user_profile"
     description: str = (
@@ -110,9 +88,8 @@ class GetUserProfileTool(BaseTool):
 
 
 def clarification_context_tools(run_id: str, access_token: str) -> list[BaseTool]:
-    """The three read-only context tools, bound to one run and one shopper."""
+    """The two read-only context tools, bound to one shopper."""
     return [
         LookupCategoryTermsTool(),
-        GetConversationHistoryTool(run_id=run_id, access_token=access_token),
         GetUserProfileTool(access_token=access_token),
     ]

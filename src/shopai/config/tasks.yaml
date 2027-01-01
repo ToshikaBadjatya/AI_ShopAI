@@ -99,7 +99,7 @@ review_recommendation_task:
 clarification_task:
   description: >
     The shopper's latest message: "{shopping_request}".
-    Read get_conversation_history, then, for each of event, outfit_type,
+    For each of event, outfit_type,
     colors, silhouette and accessories, say whether the shopper stated it,
     quoting their exact words as evidence, or whether it is missing. Finish
     with one question about the heaviest missing category - set
