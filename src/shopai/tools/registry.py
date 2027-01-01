@@ -25,7 +25,9 @@ from pydantic import BaseModel
 from shopai.memory import memory
 from shopai.tools.clarification_tools import (
     GetUserProfileTool,
+    LoadClarificationReferenceTool,
     LookupCategoryTermsTool,
+    RecallMemoriesTool,
 )
 from shopai.tools.outfit_scraper_tool import OutfitScraperTool
 from shopai.tools.outfit_visualization_tool import OutfitVisualizationTool
@@ -151,6 +153,20 @@ TOOL_REGISTRY: list[Tool] = [
         GetUserProfileTool,
         "Making a clarifying question smarter with the shopper's saved styling "
         "preferences, such as favourite colours and fabrics.",
+        ["clarification_agent"],
+    ),
+    _entry(
+        RecallMemoriesTool,
+        "Checking what was remembered about the shopper from earlier, such as looks "
+        "they rejected or colours they avoid, when their message mentions the past, "
+        "a like or a dislike.",
+        ["clarification_agent"],
+    ),
+    _entry(
+        LoadClarificationReferenceTool,
+        "Opening one component of the how-to-clarify skill: when to read saved "
+        "preferences, which things to read, how to word a question, or when a "
+        "request is clear enough to pass on.",
         ["clarification_agent"],
     ),
 ]

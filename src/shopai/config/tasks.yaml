@@ -99,6 +99,8 @@ review_recommendation_task:
 clarification_task:
   description: >
     The shopper's latest message: "{shopping_request}".
+    Follow your how-to-clarify skill, and open one of its components with
+    load_clarification_reference only when you need it.
     For each of event, outfit_type,
     colors, silhouette and accessories, say whether the shopper stated it,
     quoting their exact words as evidence, or whether it is missing. Finish

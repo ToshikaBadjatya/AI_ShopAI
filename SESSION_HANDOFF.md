@@ -3,11 +3,12 @@ Updated: 2027-01-01
 
 ## State now
 - Branch `main`, last commit `43dde49`. Uncommitted: the PersistentUserInfo work (see *Files changed*); `persistent_memory.py`, migration 0005 and its test file are untracked.
-- Tests: `SUPABASE_URL=x SUPABASE_ANON_KEY=x uv run pytest` gives 432 passed, 22 skipped, 0 failed.
+- Tests: `SUPABASE_URL=x SUPABASE_ANON_KEY=x uv run pytest` gives 468 passed, 22 skipped, 0 failed.
 - Migration 0005 is applied to the linked Supabase project (0005, then 0006 dropped the three budget columns; six columns added remain).
 - Supabase: `user_memory` was rebuilt; `conversations` and `conversation` do not exist. Mem0 tool catalog holds all 14 tools.
 
 ## Tasks completed
+- **how-to-clarify skill built (Feature_List P26, `partial`).** `src/shopai/skills/how-to-clarify/` (index plus four references), the loader tool, `recall_memories`, `get_user_profile` on `fetch_user_context`, `verified_user_id` for Mem0 reads, the skill attached to the clarifier, timing log per clarifier run. Review gaps logged as G12.
 - **Conversation-history tool removed from the clarifier.** `GetConversationHistoryTool` is deleted; it is out of the tool registry, the clarifier's tool list, its pin in `_clarifier_tool_names` and the clarification task text. The clarifier now has two tools (`lookup_category_terms`, `get_user_profile`). The Mem0 tool catalog still holds a stale `get_conversation_history` entry (the sync only adds); selection ignores it because it only picks from the registry. `memory.conversation.compact` is still called after each plan and still idle.
 - **Budget removed** from the profile (DB columns via migration 0006, server code, API and page).
 - **Profile API and page built (Feature_List P25, `partial`).** `GET /profile`, `POST /profile/update` (map of fields, Bearer token) in `app.py`; Android page has gender and sizes, loads the saved profile, and saves only changed fields. Migration 0005 applied.
@@ -25,7 +26,7 @@ Updated: 2027-01-01
 ## Verification steps
 | Check | Result |
 |---|---|
-| Full suite | 432 passed, 22 skipped |
+| Full suite | 468 passed, 22 skipped |
 | `tests/test_api_profile.py` | 17 passed |
 | Budget removal | migration 0006 applied: 0 budget columns left, RLS on, 4 policies, anon probe `200 []` |
 | `./gradlew assembleDebug` | compiles |
@@ -46,6 +47,8 @@ Updated: 2027-01-01
 - Behaviour when the server's first-request sync overlaps a script run (the double-add risk behind G11).
 - Whether `0004_drop_conversations.sql` is recorded as applied: `supabase migration list` shows it pending, yet both conversation tables are already missing.
 - Items from earlier handoffs: ChatScreen rotation on a device, a full streamed plan on a real model, Arize traces.
+
+- Live clarifier run (local model, vague message, no token): skill and four tools attached; 25.0s and 28.6s from a warm model, source agent. One cold run took 67.7s and fell back to the keyword result (likely model load plus the 60s limit).
 
 ## Files changed
 - [src/shopai/memory/persistent_memory.py](src/shopai/memory/persistent_memory.py), [tests/test_persistent_memory.py](tests/test_persistent_memory.py): the new component and its tests (new)
@@ -85,6 +88,7 @@ Updated: 2027-01-01
 - P22 is `stub`, not `built`: the code exists but is disabled.
 
 ## Open questions
+0. G12: how should a multi-turn clarification accumulate while the transcript is off, and should the agent's `suggestion` be returned to the shopper?
 0. Should the Android HTTP log stop printing bodies (or be debug-only) now that they hold personal fields?
 1. Is `0004_drop_conversations.sql` meant to be applied? Both tables are already gone, and the CLI lists 0004 as pending.
 2. Should the Mem0 sync get a lock (G11)? What settle time and lock location?

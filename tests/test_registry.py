@@ -144,7 +144,10 @@ def test_every_entry_names_real_agents():
 def test_tools_for_returns_only_that_agents_tools():
     assert _names(tools_for("visualize_agent")) == ["outfit_visualizer"]
     assert {"outfit_product_scraper", "weather_by_location"} <= set(_names(tools_for("recommendation_agent")))
-    assert set(_names(tools_for(CLARIFIER))) == {"lookup_category_terms", "get_user_profile"}
+    assert set(_names(tools_for(CLARIFIER))) == {
+        "lookup_category_terms", "get_user_profile", "recall_memories",
+        "load_clarification_reference",
+    }
 
 
 def test_no_tool_reads_the_conversation():

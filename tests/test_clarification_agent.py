@@ -42,9 +42,12 @@ def _crew_returning(pydantic):
     return crew
 
 
-def test_agent_carries_the_two_context_tools():
+def test_agent_carries_the_four_read_tools():
     agent = Shopai().clarification_agent("run-1", "tok")
-    assert {t.name for t in agent.tools} == {"lookup_category_terms", "get_user_profile"}
+    assert {t.name for t in agent.tools} == {
+        "lookup_category_terms", "get_user_profile", "recall_memories",
+        "load_clarification_reference",
+    }
 
 
 def test_agent_carries_only_the_tools_it_is_given_by_name():
@@ -62,15 +65,19 @@ def test_run_clarification_selects_tools_for_the_shoppers_message():
     from shopai.tools.registry import tools_for
 
     shopai = Shopai()
-    chosen = [t for t in tools_for("clarification_agent") if t.name != "get_user_profile"]
+    chosen = [t for t in tools_for("clarification_agent")
+              if t.name in ("lookup_category_terms", "load_clarification_reference")]
     with patch("shopai.crew.select_tools", return_value=chosen) as select, \
          patch.object(shopai, "clarification_agent", wraps=shopai.clarification_agent) as build, \
          patch("shopai.crew.Crew", return_value=_crew_returning(
              ClarificationAssessment(findings=[], question="What's the occasion?", question_category="event"))):
         shopai.run_clarification("Want a cool outfit", "Want a cool outfit", "run-1", "tok")
 
-    select.assert_called_once_with("clarification_agent", "Want a cool outfit", k=2)
-    assert set(build.call_args.kwargs["tool_names"]) == {"lookup_category_terms"}
+    select.assert_called_once_with(
+        "clarification_agent", "Want a cool outfit", k=2, pin=("load_clarification_reference",)
+    )
+    assert set(build.call_args.kwargs["tool_names"]) == {
+        "lookup_category_terms", "load_clarification_reference"}
 
 
 def test_a_selection_failure_gives_the_clarifier_all_its_tools_not_the_fallback():

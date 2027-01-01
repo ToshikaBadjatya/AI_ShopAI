@@ -398,5 +398,21 @@
     "evidence": "tests/test_api_profile.py (17) and tests/test_persistent_memory.py (41) passed 2027-01-01 after budget was removed; full suite 433 passed, 23 skipped. ./gradlew installDebug compiled and installed. With ./init.sh start, GET /profile without a token returned 401. Not checked: a signed-in save and reload on a device; the page layout on screen.",
     "status": "partial",
     "updated_at": "2027-01-01T16:13:12Z"
+  },
+  {
+    "id": "P26",
+    "feature": "how-to-clarify skill and the clarifier's read tools",
+    "description": "src/shopai/skills/how-to-clarify/: an always-on SKILL.md (procedure and index) plus four references the clarifier opens on demand with load_clarification_reference: when-to-fetch, what-to-fetch, how-to-ask, good-enough. The clarification agent is built with skills=[SKILLS_DIR] and four read tools: lookup_category_terms, get_user_profile (now fetch_user_context: facts, known, missing), recall_memories (Mem0, only for a user id Supabase Auth accepts via verified_user_id) and the loader, which is pinned when the tools are chosen. The pass rule stays in code (verify_assessment); good-enough only explains the bar. Timing of each clarifier run is logged (source, tier, seconds, no message text). Decided 2026-01-01: reads and asking first; saving to memory is a later step. Known gaps found in review, not fixed: with the transcript off each message is scored alone, so a multi-turn clarification cannot accumulate to the bar; the agent's suggestion field is discarded by verify_assessment, so a profile hint never reaches the shopper; event plus outfit type scores 4 and still asks a colour question unless the shopper asks explicitly. New tool entries take about 2 minutes to appear in the Mem0 catalog (sync_missing_tools adds them at the next server start).",
+    "evidence": "tests/test_clarifier_skill.py, tests/test_clarifier_memory_tools.py, tests/test_verified_user.py and the updated registry and clarification tests passed 2027-01-01; full suite 468 passed, 22 skipped. Not checked: whether the local model opens a reference when it should; a signed-in run; the effect on clarifier time (see the log line). Live run against the local model on 2027-01-01 with a vague message (no token): the agent carried the skill and four tools and answered in 28.6s and 25.0s (source agent, its own question used). One earlier cold run took 67.7s and ended in the keyword fallback, most likely the model loading plus the 60-second limit. Not checked: that the model opens a reference; it picked the loader and recall_memories, not the profile tool, for that message.",
+    "status": "partial",
+    "updated_at": "2027-01-01T17:13:01Z"
+  },
+  {
+    "id": "G12",
+    "feature": "Clarification cannot accumulate across turns, and the suggestion is dropped",
+    "description": "Found in the review on 2027-01-01. (1) With the Supabase transcript disabled, run_clarification scores only the current message, so answering a clarifying question one category at a time never reaches the 5-of-7 bar unless the shopper makes an explicit ask. (2) ClarificationAssessment.suggestion is never returned by verify_assessment, so the profile hint is lost. Not fixed; see P26 and Implementation.md.",
+    "evidence": "",
+    "status": "not built",
+    "updated_at": "2027-01-01T17:10:09Z"
   }
 ]

@@ -1,8 +1,11 @@
 import json
+import logging
 import re
 import threading
+import time
 import uuid
 from collections import defaultdict
+from pathlib import Path
 from typing import Any, Callable
 
 from crewai import Agent, Crew, Process, Task
@@ -100,6 +103,13 @@ def step_hook(
             on_progress(line)
 
     return hook
+
+
+logger = logging.getLogger(__name__)
+
+# The clarifier's how-to-clarify skill lives here. Its components are opened
+# through the load_clarification_reference tool, not read from the prompt.
+SKILLS_DIR = Path(__file__).resolve().parent / "skills"
 
 
 @CrewBase
@@ -256,6 +266,7 @@ class Shopai():
             config=self.agents_config['clarification_agent'],  # type: ignore[index]
             tools=tools,
             allow_delegation=False,
+            skills=[SKILLS_DIR],
             # Bounded so the fallback fires well inside the app's 120 s read
             # timeout; an unbounded clarifier would outlive the request.
             max_iter=4,
@@ -316,13 +327,15 @@ class Shopai():
         return validate_request(prompt)
 
     def _clarifier_tool_names(self, prompt: str) -> list[str] | None:
-        """The clarifier's tools for this message: the two that fit it best.
+        """The clarifier's tools for this message: the skill's loader, plus the best match.
 
         None means "all of them" - a selection that fails must not cost the
         shopper their question, so it never turns into the keyword fallback.
         """
         try:
-            chosen = select_tools("clarification_agent", prompt, k=2)
+            chosen = select_tools(
+                "clarification_agent", prompt, k=2, pin=("load_clarification_reference",)
+            )
         except Exception:
             return None
         return [tool.name for tool in chosen]
@@ -343,6 +356,21 @@ class Shopai():
         if keyword["tier"] == "high":
             return {**keyword, "question": "", "source": "keyword"}
 
+        started = time.monotonic()
+        result = self._clarify_with_agent(
+            prompt, user_text, run_id, access_token, step_callback, keyword
+        )
+        # Timing only: no message text, so nothing personal reaches the log.
+        logger.info(
+            "clarification source=%s tier=%s seconds=%.1f",
+            result["source"], result["tier"], time.monotonic() - started,
+        )
+        return result
+
+    def _clarify_with_agent(
+        self, prompt: str, user_text: str, run_id: str, access_token: str,
+        step_callback: Callable[[Any], None] | None, keyword: dict,
+    ) -> dict:
         try:
             agent = self.clarification_agent(
                 run_id, access_token, tool_names=self._clarifier_tool_names(prompt)

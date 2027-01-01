@@ -73,3 +73,10 @@ Decisions, 2026-01-01:
 - The profile page gains gender, budget range (min, max, currency) and sizes (top, bottom, shoe). Location is not on the page.
 - The page loads what the server saved; a save sends only fields that differ from the server's copy, and stays open with a message if it fails. Feature_List P25.
 - 2026-01-01 (later): budget removed from the profile everywhere: columns dropped by migration 0006 (applied; no rows held), the save/fetch code, the API, and the page.
+
+## Clarifier skill: how-to-clarify (built, partly checked)
+Decisions, 2026-01-01:
+- One skill with an always-on index and four on-demand references (when to fetch, what to fetch, how to ask, good enough), opened through `load_clarification_reference`. Worked examples sit inside each reference.
+- The agent gets read tools only (profile, Mem0 recall for a Supabase-verified user, the loader). Saving to memory is a later step.
+- The pass rule stays in code (`verify_assessment`); the skill only explains it.
+- Known gaps, logged as G12: no accumulation across turns while the transcript is off; the agent's suggestion is discarded. Feature_List P26.

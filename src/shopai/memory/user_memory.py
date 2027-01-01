@@ -56,6 +56,26 @@ def user_id_from_token(access_token: str) -> str:
         return ""
 
 
+def verified_user_id(access_token: str) -> str:
+    """The user id Supabase Auth itself vouches for, or "" if it does not.
+
+    `user_id_from_token` only reads the subject, which is enough under row
+    level security because Postgres refuses a token it does not trust. A store
+    with no such check (Mem0) needs the id confirmed first, so this asks
+    Supabase with the anon key: the server still holds no secret. Any failure,
+    including an unreachable Supabase, gives "" - unverified means no access.
+    """
+    url, key = _supabase_url(), _supabase_key()
+    if not access_token or not url or not key:
+        return ""
+    try:
+        answer = create_client(url, key).auth.get_user(access_token)
+        user = getattr(answer, "user", None)
+        return getattr(user, "id", "") or ""
+    except Exception:
+        return ""
+
+
 class UserInfoMemory(Memory):
     """Persistent styling profile for one user.
 
